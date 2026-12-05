@@ -1,0 +1,7 @@
+node_modules/
+dist/
+test/out-*
+*.log
+.DS_Store
+src/renderer/vendor/
+android/
