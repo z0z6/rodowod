@@ -1,0 +1,159 @@
+/* Motywy Rodowodu – wzorowane na wizualizacjach z paczki UX.
+   Każdy motyw to nakładka na zmienne systemu wyglądu (body[data-skin]); „Klasyczny” = brak nakładki. */
+@font-face { font-family: 'Geist'; src: url('vendor/fonts/geist-latin-ext.woff2') format('woff2'); font-weight: 100 900; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Geist'; src: url('vendor/fonts/geist-latin.woff2') format('woff2'); font-weight: 100 900; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Doto'; src: url('vendor/fonts/doto-latin-ext.woff2') format('woff2'); font-weight: 100 900; unicode-range: U+0100-02BA, U+1E00-1E9F, U+2020, U+20A0-20AB, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Doto'; src: url('vendor/fonts/doto-latin.woff2') format('woff2'); font-weight: 100 900; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2122; }
+@font-face { font-family: 'Space Mono'; src: url('vendor/fonts/space-mono-latin-ext.woff2') format('woff2'); font-weight: 400; unicode-range: U+0100-02BA, U+1E00-1E9F, U+2020, U+20A0-20AB, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Space Mono'; src: url('vendor/fonts/space-mono-latin.woff2') format('woff2'); font-weight: 400; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2122; }
+
+/* ───────────── AIRA: ciepła biel, czarne pigułki, pomarańczowa kropka ───────────── */
+body[data-skin="aira"] {
+  --bg: #efeeea; --bg-2: #f6f5f2; --bg-3: #e6e4df; --card: #ffffff; --sidebar: #f7f6f3; --input: #ffffff;
+  --text: #121212; --text-2: #84827d; --text-3: #b2b0aa; --sep: rgba(0,0,0,.055); --sep-strong: rgba(0,0,0,.09);
+  --accent: #121212; --accent-soft: rgba(255,90,31,.10); --live: #ff5a1f; --orange: #ff5a1f;
+  --radius: 24px; --shadow: 0 1px 2px rgba(0,0,0,.03), 0 10px 30px rgba(0,0,0,.04); --font: 'Geist', 'Inter Variable', system-ui, sans-serif;
+  --chart-m: #2b2b2b; --chart-f: #ff5a1f;
+}
+body[data-skin="aira"] .sidebar { border-right: 0; }
+body[data-skin="aira"] .titlebar { border-bottom: 0; }
+body[data-skin="aira"] .nav-item { border-radius: 999px; padding: 8px 14px; }
+body[data-skin="aira"] .nav-item.active { background: #121212; color: #fff; }
+body[data-skin="aira"] .nav-badge { background: #ff5a1f; color: #fff; }
+body[data-skin="aira"] .nav-item.active .nav-badge { background: #ff5a1f; }
+body[data-skin="aira"] .btn { border-radius: 999px; height: 32px; padding: 0 15px; border-color: rgba(0,0,0,.08); box-shadow: none; }
+body[data-skin="aira"] .btn.primary { background: #121212; color: #fff; box-shadow: 0 6px 16px rgba(0,0,0,.18); }
+body[data-skin="aira"] .btn.lg { height: 42px; padding: 0 22px; }
+body[data-skin="aira"] .input { border-radius: 14px; height: 34px; border-color: rgba(0,0,0,.07); }
+body[data-skin="aira"] .card { border: 0; }
+body[data-skin="aira"] .chip { background: #f3f2ef; border-radius: 999px; }
+body[data-skin="aira"] .segmented { border-radius: 999px; padding: 3px; }
+body[data-skin="aira"] .segmented button { border-radius: 999px; }
+body[data-skin="aira"] .segmented button.active { background: #121212; color: #fff; }
+body[data-skin="aira"] .tchip.on, body[data-skin="aira"] .vchip.on { background: #121212; border-color: #121212; color: #fff; }
+body[data-skin="aira"] .vchip.on small { color: #bbb; }
+body[data-skin="aira"] .toolbar h1, body[data-skin="aira"] h2 { letter-spacing: -.025em; }
+body[data-skin="aira"] .toolbar h1 { font-size: 26px; font-weight: 700; }
+body[data-skin="aira"] .agent-dot { background: #ff5a1f; box-shadow: 0 0 0 3px rgba(255,90,31,.18); }
+body[data-skin="aira"] .agent-pill { border-radius: 18px; background: #fff; border: 0; }
+body[data-skin="aira"] .rec:hover, body[data-skin="aira"] .hist-item:hover { background: #f7f6f3; }
+body[data-skin="aira"] .orb { background: radial-gradient(circle at 34% 28%, #fff 0 16%, transparent 40%), radial-gradient(circle at 64% 66%, #ff5a1f 0 9%, transparent 26%), radial-gradient(circle at 52% 58%, #4a4a4a 0 18%, transparent 44%), radial-gradient(circle at 50% 50%, #f2f2f2, #b8b8b8 72%, #9a9a9a); }
+body[data-skin="aira"] .assist-hero { background: radial-gradient(circle at 50% 22%, rgba(0,0,0,.05) 1px, transparent 1.5px) 0 0 / 9px 9px, #fff; }
+body[data-skin="aira"] .hero-title { font-size: 36px; font-weight: 700; }
+body[data-skin="aira"] .stat-tile { border: 0; border-radius: 20px; }
+body[data-skin="aira"] .stat-tile.accent { box-shadow: inset 0 0 0 2px #ff5a1f; }
+body[data-skin="aira"] .score-bar span { background: #ff5a1f; }
+body[data-skin="aira"] .toggle.on, body[data-skin="aira"] .toggle input:checked + span { background: #121212; }
+
+/* ───────────── MENU: chłodna szarość, pływające panele, czarna pigułka ───────────── */
+body[data-skin="menu"] {
+  --bg: #e4e5e9; --bg-2: #eceef1; --bg-3: #dfe0e5; --card: #f2f3f6; --sidebar: #eceef1; --input: #f9f9fb;
+  --text: #1b1b1f; --text-2: #6f717a; --text-3: #a3a5ad; --sep: rgba(20,22,40,.06); --sep-strong: rgba(20,22,40,.10);
+  --accent: #141418; --accent-soft: rgba(20,20,24,.07); --live: #ff4fa3; --pink: #ff4fa3;
+  --radius: 20px; --shadow: 0 1px 0 rgba(255,255,255,.8) inset, 0 8px 24px rgba(30,32,60,.06); --font: 'Inter Variable', system-ui, sans-serif;
+  --chart-m: #3b3d48; --chart-f: #ff4fa3;
+}
+body[data-skin="menu"] .layout { padding: 0 10px 10px; gap: 10px; background: var(--bg); }
+body[data-skin="menu"] .titlebar { background: var(--bg); border-bottom: 0; }
+body[data-skin="menu"] .sidebar { border: 1px solid rgba(255,255,255,.7); border-radius: 26px; box-shadow: 0 10px 30px rgba(30,32,60,.07); background: #eff0f3; }
+body[data-skin="menu"] .content { border-radius: 26px; border: 1px solid rgba(255,255,255,.7); background: #e9eaee; }
+body[data-skin="menu"] .toolbar { background: color-mix(in srgb, #e9eaee 85%, transparent); }
+body[data-skin="menu"] .brand-logo { background: #141418 !important; }
+body[data-skin="menu"] .nav-item { border-radius: 14px; padding: 9px 12px; font-weight: 500; }
+body[data-skin="menu"] .nav-item.active { background: #141418; color: #fff; box-shadow: 0 6px 16px rgba(0,0,0,.18); }
+body[data-skin="menu"] .nav-badge { background: #141418; color: #fff; border-radius: 50%; min-width: 18px; text-align: center; }
+body[data-skin="menu"] .nav-item.active .nav-badge { background: #fff; color: #141418; }
+body[data-skin="menu"] .nav-section { text-transform: none; letter-spacing: 0; }
+body[data-skin="menu"] .btn { border-radius: 12px; height: 30px; background: #f7f7f9; border-color: rgba(20,22,40,.08); box-shadow: none; }
+body[data-skin="menu"] .btn.primary { background: #141418; color: #fff; }
+body[data-skin="menu"] .card { border: 1px solid rgba(255,255,255,.75); }
+body[data-skin="menu"] .input { border-radius: 12px; }
+body[data-skin="menu"] .segmented { background: #dcdde2; border-radius: 12px; }
+body[data-skin="menu"] .segmented button { border-radius: 10px; }
+body[data-skin="menu"] .segmented button.active { background: #141418; color: #fff; }
+body[data-skin="menu"] .tchip.on { background: #141418; color: #fff; border-color: #141418; }
+body[data-skin="menu"] .rec:hover, body[data-skin="menu"] .prow:hover { background: #f8f8fa; }
+body[data-skin="menu"] .cand.chosen, body[data-skin="menu"] .prow.active { background: #fff; }
+body[data-skin="menu"] .agent-pill { border-radius: 16px; background: #f8f8fa; }
+
+/* ───────────── NOTHING: jasna szarość, kropkowe nagłówki, czerwony akcent ───────────── */
+body[data-skin="nothing"] {
+  --bg: #e9e9e9; --bg-2: #efefef; --bg-3: #e1e1e1; --card: #f3f3f3; --sidebar: #ececec; --input: #f7f7f7;
+  --text: #121212; --text-2: #6b6b6b; --text-3: #a5a5a5; --sep: rgba(0,0,0,.07); --sep-strong: rgba(0,0,0,.12);
+  --accent: #e3262b; --accent-soft: rgba(227,38,43,.08); --live: #e3262b; --red: #e3262b; --green: #2fb24c;
+  --radius: 22px; --shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 1px 2px rgba(0,0,0,.05), 0 12px 26px rgba(0,0,0,.05); --font: 'Inter Variable', system-ui, sans-serif;
+  --chart-m: #4a4a4a; --chart-f: #e3262b;
+}
+body[data-skin="nothing"] .toolbar h1, body[data-skin="nothing"] .hero-title, body[data-skin="nothing"] .status-title, body[data-skin="nothing"] .brand-name, body[data-skin="nothing"] .stat-num, body[data-skin="nothing"] .big-empty h2 { font-family: 'Doto', monospace; font-weight: 800; letter-spacing: .02em; }
+body[data-skin="nothing"] .toolbar h1 { font-size: 28px; text-transform: uppercase; }
+body[data-skin="nothing"] .hero-title { font-size: 38px; text-transform: uppercase; }
+body[data-skin="nothing"] .hero-title span { display: block; font-size: 24px; }
+body[data-skin="nothing"] .nav-section, body[data-skin="nothing"] .group-title, body[data-skin="nothing"] .field label, body[data-skin="nothing"] .opt-label, body[data-skin="nothing"] .gen-label, body[data-skin="nothing"] .stat-lab, body[data-skin="nothing"] .chip, body[data-skin="nothing"] .rec-year small, body[data-skin="nothing"] .hero-pill, body[data-skin="nothing"] .vlabel, body[data-skin="nothing"] th { font-family: 'Space Mono', monospace; text-transform: uppercase; letter-spacing: .06em; font-weight: 400; }
+body[data-skin="nothing"] .chip { font-size: 10px; background: transparent; border: 1px solid var(--sep-strong); }
+body[data-skin="nothing"] .chip.green::before, body[data-skin="nothing"] .hero-pill .live-dot { content: ''; }
+body[data-skin="nothing"] .sidebar, body[data-skin="nothing"] .titlebar { border-color: transparent; }
+body[data-skin="nothing"] .nav-item { border-radius: 999px; padding: 8px 14px; }
+body[data-skin="nothing"] .nav-item.active { background: #fbfbfb; color: #121212; box-shadow: 0 1px 0 #fff inset, 0 2px 8px rgba(0,0,0,.08); }
+body[data-skin="nothing"] .nav-item.active span:first-child { color: #e3262b; }
+body[data-skin="nothing"] .nav-badge { background: #e3262b; color: #fff; }
+body[data-skin="nothing"] .btn { border-radius: 999px; height: 32px; background: #f6f6f6; box-shadow: 0 1px 0 #fff inset, 0 1px 3px rgba(0,0,0,.07); border-color: rgba(0,0,0,.08); font-family: 'Space Mono', monospace; text-transform: uppercase; letter-spacing: .04em; font-size: 11.5px; }
+body[data-skin="nothing"] .btn.primary { background: #121212; color: #fff; }
+body[data-skin="nothing"] .btn.primary::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #e3262b; }
+body[data-skin="nothing"] .segmented { background: #dedede; border-radius: 999px; padding: 4px; box-shadow: inset 0 2px 5px rgba(0,0,0,.08); }
+body[data-skin="nothing"] .segmented button { border-radius: 999px; font-family: 'Space Mono', monospace; text-transform: uppercase; font-size: 11px; letter-spacing: .05em; }
+body[data-skin="nothing"] .segmented button.active { background: #fafafa; box-shadow: 0 2px 6px rgba(0,0,0,.12); }
+body[data-skin="nothing"] .segmented button.active::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #e3262b; }
+body[data-skin="nothing"] .card { border: 1px solid rgba(0,0,0,.05); }
+body[data-skin="nothing"] .input { border-radius: 14px; box-shadow: inset 0 1px 3px rgba(0,0,0,.06); }
+body[data-skin="nothing"] .tchip.on { background: #fafafa; color: #121212; border-color: rgba(0,0,0,.1); box-shadow: 0 2px 6px rgba(0,0,0,.1); }
+body[data-skin="nothing"] .tchip.on svg { color: #e3262b; }
+body[data-skin="nothing"] .orb { background: radial-gradient(circle at 50% 50%, #e3262b 0 15%, transparent 16%), radial-gradient(circle, rgba(0,0,0,.55) 1.2px, transparent 1.6px) 0 0 / 7px 7px, #f1f1f1; box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
+body[data-skin="nothing"] .score-bar span { background: #121212; }
+body[data-skin="nothing"] .stat-tile.accent { border-color: #e3262b; }
+body[data-skin="nothing"] .rec-ic { background: #fafafa !important; color: #121212; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+body[data-skin="nothing"] .rec-ic.t-M { color: #e3262b; }
+body[data-skin="nothing"] .brand-logo { background: #121212 !important; }
+
+/* ───────────── REAGLE: szkło na szarym tle, ciemna szyna, miętowy akcent ───────────── */
+body[data-skin="reagle"] {
+  --bg: transparent; --bg-2: rgba(255,255,255,.28); --bg-3: rgba(255,255,255,.35); --card: rgba(244,244,246,.62); --sidebar: rgba(236,236,238,.55); --input: rgba(255,255,255,.55);
+  --text: #222224; --text-2: #5f5f64; --text-3: #8d8d92; --sep: rgba(255,255,255,.55); --sep-strong: rgba(0,0,0,.10);
+  --accent: #2a2a2d; --accent-soft: rgba(79,209,165,.16); --live: #4fd1a5; --green: #2fbf8c;
+  --radius: 18px; --shadow: inset 0 1px 0 rgba(255,255,255,.75), 0 10px 30px rgba(0,0,0,.08); --font: 'Inter Variable', system-ui, sans-serif;
+  --chart-m: #2a2a2d; --chart-f: #2fbf8c;
+}
+body[data-skin="reagle"] .window { background: linear-gradient(160deg, #cfcfd2 0%, #bdbdc0 45%, #c9c9cc 100%); }
+body[data-skin="reagle"] .layout { padding: 0 10px 10px; gap: 10px; }
+body[data-skin="reagle"] .titlebar { background: transparent; border-bottom: 0; }
+body[data-skin="reagle"] .sidebar { border: 1px solid rgba(255,255,255,.6); border-radius: 22px; backdrop-filter: blur(24px) saturate(140%); box-shadow: inset 0 1px 0 rgba(255,255,255,.8), 0 12px 30px rgba(0,0,0,.10); }
+body[data-skin="reagle"] .brand { background: #29292c; color: #f2f2f2; border-radius: 16px; padding: 10px; margin-bottom: 8px; }
+body[data-skin="reagle"] .brand .brand-sub { color: #a8a8ad; }
+body[data-skin="reagle"] .brand-logo { background: #3b3b3f !important; }
+body[data-skin="reagle"] .content { border-radius: 22px; border: 1px solid rgba(255,255,255,.55); background: rgba(225,225,228,.45); backdrop-filter: blur(20px); }
+body[data-skin="reagle"] .toolbar { background: rgba(225,225,228,.55); }
+body[data-skin="reagle"] .nav-item { border-radius: 12px; padding: 8px 12px; }
+body[data-skin="reagle"] .nav-item.active { background: linear-gradient(180deg, rgba(255,255,255,.75), rgba(230,240,236,.55)); color: #1f1f21; box-shadow: inset 0 0 0 1px rgba(255,255,255,.9), 0 4px 12px rgba(0,0,0,.08); }
+body[data-skin="reagle"] .nav-badge { background: rgba(0,0,0,.08); color: #444; }
+body[data-skin="reagle"] .card { backdrop-filter: blur(18px) saturate(130%); border: 1px solid rgba(255,255,255,.6); }
+body[data-skin="reagle"] .btn { border-radius: 11px; background: rgba(255,255,255,.55); border-color: rgba(255,255,255,.7); box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+body[data-skin="reagle"] .btn.primary { background: #2a2a2d; color: #fff; border-color: transparent; }
+body[data-skin="reagle"] .input { border-color: rgba(255,255,255,.7); }
+body[data-skin="reagle"] .segmented { background: rgba(0,0,0,.07); border-radius: 12px; }
+body[data-skin="reagle"] .segmented button.active { background: rgba(255,255,255,.8); }
+body[data-skin="reagle"] .chip { background: rgba(255,255,255,.5); }
+body[data-skin="reagle"] .chip.green { background: rgba(79,209,165,.22); color: #13795a; }
+body[data-skin="reagle"] .stat-num { font-weight: 300; font-size: 34px; letter-spacing: -.03em; }
+body[data-skin="reagle"] .toolbar h1 { font-weight: 500; font-size: 26px; }
+body[data-skin="reagle"] .tchip.on { background: rgba(255,255,255,.8); color: #1f1f21; border-color: rgba(255,255,255,.9); }
+body[data-skin="reagle"] .rec:hover, body[data-skin="reagle"] .prow:hover, body[data-skin="reagle"] .hist-item:hover { background: rgba(255,255,255,.35); }
+body[data-skin="reagle"] .score-bar span { background: #4fd1a5; }
+body[data-skin="reagle"] .agent-pill { background: #29292c; color: #f2f2f2; border-radius: 16px; border: 0; }
+body[data-skin="reagle"] .agent-pill .t2 { color: #a8a8ad; }
+body[data-skin="reagle"] .sheet { background: rgba(240,240,242,.86); backdrop-filter: blur(30px); }
+
+/* motywy są jasne – na telefonie układ jak wyżej, ale bez pływających paneli */
+body.mobile[data-skin="menu"] .layout, body.mobile[data-skin="reagle"] .layout { padding: 0; gap: 0; }
+body.mobile[data-skin="menu"] .sidebar, body.mobile[data-skin="reagle"] .sidebar, body.mobile[data-skin="menu"] .content, body.mobile[data-skin="reagle"] .content { border-radius: 0; }
+body[data-skin="nothing"] .nav-item.active > span:first-child, body[data-skin="nothing"] .nav-item.active svg { color: #e3262b !important; stroke: #e3262b; }
+body[data-skin="aira"] .brand-logo { background: #121212 !important; }
+body[data-skin="aira"] .acc-logo { border-radius: 16px; }

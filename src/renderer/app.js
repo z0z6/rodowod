@@ -1,7 +1,7 @@
 'use strict';
 /* global UI, icon, Rodowod */
 const { h, iconEl, toast, sheet, toggle, segmented, select, spinner, group, row, busy } = UI;
-const { text: TX, sources: SRC, variants: VAR, search: SEARCH, tree: TREE, ai: AI } = Rodowod;
+const { text: TX, sources: SRC, variants: VAR, search: SEARCH, tree: TREE, ai: AI, assistant: ASSIST, benchmark: BENCH } = Rodowod;
 // window.api – most z procesem głównym (preload.js) albo z Androidem (platform-android.js)
 
 const TYPE_ICON = { B: 'baby', M: 'rings', D: 'cross', O: 'doc' };
@@ -14,7 +14,7 @@ const state = {
   settings: null,
   hasApiKey: false,
   claudePath: null,
-  data: { persons: {}, rootId: null, history: [], saved: {}, transcripts: [] },
+  data: { persons: {}, rootId: null, history: [], saved: {}, transcripts: [], assistant: null },
   view: 'search',
   form: { given: '', surname: '', given2: '', surname2: '', yearFrom: '', yearTo: '', place: '' },
   variants: { surnames: [], given: [], tips: '', asking: false, for: '' },
@@ -26,7 +26,14 @@ const state = {
   coverage: { list: null, loading: false, q: '', year: '' },
   scan: { image: null, hint: '', result: null, busy: false },
   settingsTab: 'search',
-  claude: { status: null, login: null, installing: false, log: '', advanced: false },
+  accounts: {}, // stan kont AI (account.js)
+  acc: {},
+  local: { status: null, pulling: null, installing: false, log: '' },
+  aiView: null,
+  aiAdvanced: false,
+  bench: { running: false, step: 0, total: 0, model: '', ref: '' },
+  assist: { obj: null, form: null, filter: 'pending' },
+  chart: { mode: 'pedigree', zoom: 1, x: 0, y: 0 },
   research: {} // personId -> { busy, result }
 };
 
@@ -40,26 +47,36 @@ function saveData(keys) {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     const patch = {};
-    for (const k of keys || ['persons', 'rootId', 'history', 'saved', 'transcripts']) patch[k] = state.data[k];
+    for (const k of keys || ['persons', 'rootId', 'history', 'saved', 'transcripts', 'assistant']) patch[k] = state.data[k];
     api.setData(patch).catch(errToast);
   }, 150);
 }
+const PROVIDER_NAME = { none: 'Bez AI', local: 'Lokalny model', codex: 'ChatGPT', gemini: 'Google Gemini', 'claude-code': 'Claude', api: 'Klucz API Claude' };
 function aiReady() {
   const s = state.settings.ai;
-  if (s.provider === 'api') return state.hasApiKey;
-  return !!(state.claude.status && state.claude.status.loggedIn);
+  if (isMobile() || s.provider === 'api') return state.hasApiKey;
+  if (s.provider === 'local') return !!(s.local && s.local.model);
+  if (s.provider === 'none') return false;
+  return !!(s.connected || {})[s.provider];
+}
+// Model lokalny bez zaliczonego Testu trafności nie rozstrzyga dopasowań asystenta (warunek: trafność jak Claude).
+function localVerdict(model) {
+  const b = state.settings.ai.bench || {};
+  return BENCH.verdict(b['local:' + (model || (state.settings.ai.local || {}).model)], b.ref);
 }
 function needAi() {
   if (aiReady()) return true;
   sheet({
-    title: 'Połącz z Claude',
-    body: h('p', null, isMobile() ? 'Na telefonie Claude działa z kluczem API. Wklej klucz w Ustawieniach → Claude.' : 'Ta funkcja korzysta z Twojego konta Claude. Połączenie zajmuje minutę – logujesz się na oficjalnej stronie Claude.'),
+    title: 'Połącz z AI',
+    body: h('p', null, isMobile() ? 'Na telefonie AI działa z kluczem API Claude. Wklej klucz w Ustawieniach → AI.' : 'Ta funkcja korzysta z AI. Połącz konto Claude, ChatGPT lub Gemini (logujesz się na stronie producenta) albo uruchom lokalny model – zajmie to minutę.'),
     actions: [{ label: 'Anuluj' }, { label: 'Przejdź do ustawień', kind: 'primary', onClick: () => { state.settingsTab = 'ai'; go('settings'); } }]
   });
   return false;
 }
 async function aiRun(task, opts) {
-  return api.aiRun({ system: task.system, prompt: task.prompt, images: (opts && opts.images) || [], webSearch: !!(opts && opts.webSearch) });
+  const r = await api.aiRun({ task: (opts && opts.task) || 'assistant', system: task.system, prompt: task.prompt, images: (opts && opts.images) || [], webSearch: !!(opts && opts.webSearch) });
+  if (r && r.provider) state.lastProvider = r.provider;
+  return r;
 }
 
 // ───────────────────────── start ─────────────────────────
@@ -79,15 +96,11 @@ async function init() {
   window.addEventListener('blur', () => document.body.classList.add('window-blur'));
   window.addEventListener('focus', () => document.body.classList.remove('window-blur'));
   document.getElementById('content').addEventListener('scroll', (e) => e.target.classList.toggle('scrolled', e.target.scrollTop > 4));
-  api.on('claude:log', (t) => { state.claude.log = (state.claude.log + t).slice(-4000); const el = document.querySelector('.acc-log'); if (el) el.textContent = state.claude.log.split('\n').slice(-6).join('\n'); });
-  api.on('claude:login', (ev) => {
-    const C = state.claude;
-    if (ev.stage === 'url' || ev.stage === 'code') { C.login = { ...(C.login || {}), stage: ev.stage, url: ev.url || (C.login && C.login.url) }; if (state.view === 'settings') render(); }
-    if (ev.stage === 'done') { C.login = null; C.status = ev.status; toast('Połączono z kontem Claude', 'success'); render(); }
-    if (ev.stage === 'error') { C.login = null; errToast(new Error(ev.error)); render(); }
-  });
+  bindAiEvents();
+  applyTheme();
   render();
-  if (state.settings.ai.provider === 'claude-code' && !isMobile()) refreshClaude();
+  if (!isMobile()) { refreshAccounts(); refreshLocal(); }
+  if (state.data.assistant && state.data.assistant.status === 'running') state.data.assistant.status = 'paused';
 }
 
 async function loadSettings() {
@@ -123,8 +136,11 @@ function renderSidebar() {
     ['scan', 'scroll', 'Odczyt aktu'],
     ['sources', 'database', 'Bazy i zasięg']
   ];
-  const C = state.claude.status;
+  const A = state.data.assistant;
+  const pendingN = A ? A.proposals.filter((p) => p.status === 'pending').length : 0;
+  items.splice(1, 0, ['assistant', 'wand', 'Asystent', A && A.status === 'running' ? '…' : pendingN || null], ['chart', 'share', 'Wizualizacja']);
   const ok = aiReady();
+  const prov = state.settings.ai.provider;
   sb.replaceChildren(
     h('div', { class: 'brand' },
       h('div', { class: 'brand-logo', html: icon('tree', 20) }),
@@ -138,8 +154,8 @@ function renderSidebar() {
     h('div', { class: 'agent-pill', onclick: () => { state.settingsTab = 'ai'; go('settings'); } },
       h('span', { class: 'agent-dot ' + (ok ? '' : 'off') }),
       h('div', { style: { minWidth: 0 } },
-        h('div', { class: 't1' }, ok ? 'Claude połączony' : 'Claude niepołączony'),
-        h('div', { class: 't2' }, ok ? (state.settings.ai.provider === 'api' ? 'Klucz API' : (C && C.email) || 'Twoje konto Claude') : 'Kliknij, aby połączyć')))
+        h('div', { class: 't1' }, ok ? `AI: ${PROVIDER_NAME[prov] || prov}` : 'AI niepołączone'),
+        h('div', { class: 't2' }, ok ? (prov === 'local' ? state.settings.ai.local.model : (state.accounts[prov] && state.accounts[prov].email) || 'połączono') : 'Kliknij, aby połączyć')))
   );
 }
 
@@ -147,11 +163,11 @@ function renderSidebar() {
 function render() {
   renderSidebar();
   const c = document.getElementById('content');
-  const views = { search: viewSearch, tree: viewTree, saved: viewSaved, scan: viewScan, sources: viewSources, settings: viewSettings };
+  const views = { search: viewSearch, assistant: viewAssistant, chart: viewChart, tree: viewTree, saved: viewSaved, scan: viewScan, sources: viewSources, settings: viewSettings };
   const el = views[state.view]();
   el.classList.add('fade-in');
   c.replaceChildren(el);
-  const titles = { search: 'Szukaj przodków', tree: 'Drzewo rodzinne', saved: 'Zapisane wpisy', scan: 'Odczyt aktu', sources: 'Bazy i zasięg', settings: 'Ustawienia' };
+  const titles = { assistant: 'Asystent przodków', chart: 'Wizualizacja rodu', search: 'Szukaj przodków', tree: 'Drzewo rodzinne', saved: 'Zapisane wpisy', scan: 'Odczyt aktu', sources: 'Bazy i zasięg', settings: 'Ustawienia' };
   document.getElementById('window-title').textContent = titles[state.view] + ' — Rodowód';
   if (state.view === 'sources') { ensureCoverageLoaded(); drawCoverage(); }
 }
@@ -226,7 +242,7 @@ async function askVariants(btn) {
   if (!needAi()) return;
   await busy(btn, async () => {
     try {
-      const r = AI.parseVariants((await aiRun(AI.variantsTask({ given: state.form.given, surname: state.form.surname, region: state.form.place }))).text);
+      const r = AI.parseVariants((await aiRun(AI.variantsTask({ given: state.form.given, surname: state.form.surname, region: state.form.place }), { task: 'variants' })).text);
       const have = new Set([TX.fold(state.form.surname), ...state.variants.surnames.map((v) => TX.fold(v.value))]);
       for (const v of r.surnames) if (!have.has(TX.fold(v.value))) { state.variants.surnames.push({ ...v, on: false, ai: true }); have.add(TX.fold(v.value)); }
       const haveG = new Set([TX.fold(state.form.given), ...state.variants.given.map((v) => TX.fold(v.value))]);
@@ -299,9 +315,9 @@ function viewSearch() {
     h('div', { class: 'toolbar' }, h('h1', null, 'Szukaj przodków'), h('div', { class: 'spacer' }),
       state.run ? h('button', { class: 'btn', onclick: clearSearch }, iconEl('refresh', 14), 'Nowe wyszukiwanie') : null),
     h('div', { class: 'page' },
-      !aiReady() && !isMobile() && state.claude.status ? h('div', { class: 'card connect-banner' },
+      !aiReady() && !isMobile() && state.settings.ai.provider !== 'none' ? h('div', { class: 'card connect-banner' },
         h('div', { class: 'acc-logo', html: icon('sparkles', 22) }),
-        h('div', { style: { flex: 1 } }, h('div', { class: 'acc-title' }, 'Połącz z kontem Claude'), h('div', { class: 'muted small' }, 'Claude podpowie warianty nazwisk, odczyta skany aktów (łacina, rosyjski, niemiecki) i zaplanuje dalsze poszukiwania. Wyszukiwanie w bazach działa także bez tego.')),
+        h('div', { style: { flex: 1 } }, h('div', { class: 'acc-title' }, 'Połącz AI'), h('div', { class: 'muted small' }, 'AI podpowie warianty nazwisk, odczyta skany aktów (łacina, rosyjski, niemiecki), rozstrzygnie trudne dopasowania asystenta i zaplanuje dalsze poszukiwania. Wyszukiwanie w bazach działa także bez tego.')),
         h('button', { class: 'btn primary', onclick: () => { state.settingsTab = 'ai'; go('settings'); } }, 'Połącz')) : null,
       h('div', { class: 'card card-pad search-card' },
         f.rid ? h('div', { class: 'note-box', style: { marginBottom: '12px' } }, iconEl('info', 14),
@@ -757,7 +773,7 @@ async function researchPerson(id, btn, redraw) {
   const relatives = [p.fatherId && 'ojciec ' + TREE.fullName(P[p.fatherId]), p.motherId && 'matka ' + TREE.fullName(P[p.motherId]), ...(p.spouses || []).map((s) => P[s.id] && 'małżonek ' + TREE.fullName(P[s.id])), ...TREE.children(P, id).map((k) => 'dziecko ' + TREE.fullName(k) + ' ' + TREE.lifespan(k))].filter(Boolean).join('; ');
   await busy(btn, async () => {
     try {
-      const r = AI.parseResearch((await aiRun(AI.researchTask({ person: p, relatives, sources: p.sources, webSearch: true }), { webSearch: true })).text);
+      const r = AI.parseResearch((await aiRun(AI.researchTask({ person: p, relatives, sources: p.sources, webSearch: true }), { webSearch: true, task: 'research' })).text);
       state.research[id] = { result: r };
       redraw();
     } catch (e) { errToast(e); }
@@ -824,7 +840,8 @@ function importButton() {
       const j = JSON.parse(await f.text());
       if (!j || typeof j.persons !== 'object') throw new Error('To nie jest kopia Rodowodu.');
       if (Object.keys(persons()).length && !confirm('Zastąpić obecne drzewo i zapisane wpisy danymi z kopii?')) return;
-      for (const k of ['persons', 'rootId', 'saved', 'transcripts', 'history']) if (k in j) state.data[k] = j[k];
+      for (const k of ['persons', 'rootId', 'saved', 'transcripts', 'history', 'assistant']) if (k in j) state.data[k] = j[k];
+      state.assist.obj = null;
       saveData();
       toast('Wczytano kopię', 'success');
       render();
@@ -841,8 +858,8 @@ async function exportGedcom() {
 }
 async function exportBackup() {
   try {
-    const { persons: ps, rootId, saved, transcripts, history } = state.data;
-    const r = await api.saveFile({ name: `Rodowód kopia ${new Date().toISOString().slice(0, 10)}.json`, text: JSON.stringify({ app: 'rodowod', version: state.info.version, persons: ps, rootId, saved, transcripts, history }, null, 1), filters: [{ name: 'Kopia Rodowodu', extensions: ['json'] }] });
+    const { persons: ps, rootId, saved, transcripts, history, assistant: asst } = state.data;
+    const r = await api.saveFile({ name: `Rodowód kopia ${new Date().toISOString().slice(0, 10)}.json`, text: JSON.stringify({ app: 'rodowod', version: state.info.version, persons: ps, rootId, saved, transcripts, history, assistant: asst }, null, 1), filters: [{ name: 'Kopia Rodowodu', extensions: ['json'] }] });
     if (r) toast('Zapisano kopię: ' + r.path, 'success', 5000);
   } catch (e) { errToast(e); }
 }
@@ -915,7 +932,7 @@ async function transcribe(btn) {
   S.busy = true;
   await busy(btn, async () => {
     try {
-      S.result = AI.parseTranscription((await aiRun(AI.transcribeTask({ hint: S.hint }), { images: [S.image] })).text);
+      S.result = AI.parseTranscription((await aiRun(AI.transcribeTask({ hint: S.hint }), { images: [S.image], task: 'scan' })).text);
       render();
     } catch (e) { errToast(e); }
   }, 'Claude czyta akt…');
@@ -1017,8 +1034,8 @@ function drawCoverage() {
 
 // ════════════════════════════════ USTAWIENIA ════════════════════════════════
 function viewSettings() {
-  const tabs = [{ value: 'search', label: 'Wyszukiwanie', icon: 'search' }, { value: 'ai', label: 'Claude', icon: 'sparkles' }, { value: 'general', label: 'Ogólne', icon: 'gear' }];
-  const body = { search: settingsSearch, ai: settingsAi, general: settingsGeneral }[state.settingsTab]();
+  const tabs = [{ value: 'search', label: 'Wyszukiwanie', icon: 'search' }, { value: 'ai', label: 'AI', icon: 'sparkles' }, { value: 'general', label: 'Wygląd i dane', icon: 'gear' }];
+  const body = { search: settingsSearch, ai: settingsAiTab, general: settingsGeneral }[state.settingsTab]();
   return h('div', null,
     h('div', { class: 'toolbar' }, h('h1', null, 'Ustawienia')),
     h('div', { class: 'page' }, h('div', { class: 'settings-tabs' }, segmented(tabs, state.settingsTab, (v) => { state.settingsTab = v; render(); })), body));
@@ -1042,10 +1059,36 @@ function settingsSearch() {
     ], 'Aplikacja zachowuje odstępy między zapytaniami do każdego serwisu (3–10 s). To bazy prowadzone przez wolontariuszy – prosimy, nie obciążaj ich niepotrzebnie.'));
 }
 
+const SKINS = [
+  { id: 'classic', name: 'Klasyczny', desc: 'macOS, jasny i ciemny', side: '#ececee', main: '#f5f5f7', card: '#ffffff', btn: '#0a84ff' },
+  { id: 'aira', name: 'Aira', desc: 'ciepła biel, czarne pigułki', side: '#f7f6f3', main: '#efeeea', card: '#ffffff', btn: '#121212', dot: '#ff5a1f' },
+  { id: 'menu', name: 'Menu', desc: 'chłodna szarość, panele', side: '#eff0f3', main: '#e4e5e9', card: '#f2f3f6', btn: '#141418', dot: '#ff4fa3' },
+  { id: 'nothing', name: 'Nothing', desc: 'kropkowe litery, czerwień', side: '#ececec', main: '#e9e9e9', card: '#f6f6f6', btn: '#121212', dot: '#e3262b' },
+  { id: 'reagle', name: 'Reagle', desc: 'szkło na szarości', side: 'rgba(236,236,238,.7)', main: '#c4c4c7', card: 'rgba(244,244,246,.7)', btn: '#2a2a2d', dot: '#4fd1a5' }
+];
+function applyTheme() {
+  const skin = (state.settings.ui && state.settings.ui.skin) || 'classic';
+  if (skin === 'classic') delete document.body.dataset.skin; else document.body.dataset.skin = skin;
+}
+function themePicker() {
+  const cur = (state.settings.ui && state.settings.ui.skin) || 'classic';
+  return h('div', { class: 'theme-grid' }, SKINS.map((t) => h('button', {
+    class: 'theme-card' + (cur === t.id ? ' on' : ''),
+    onclick: async () => { await saveSettings({ ui: { skin: t.id, ...(t.id !== 'classic' ? { theme: 'light' } : {}) } }, true); applyTheme(); render(); }
+  },
+    h('div', { class: 'theme-prev', style: { background: t.main } },
+      h('div', { class: 'tp-side', style: { background: t.side } }),
+      h('div', { class: 'tp-main' }, h('div', { class: 'tp-card', style: { background: t.card } }), h('div', { class: 'tp-card', style: { background: t.card, width: '70%' } }),
+        h('div', { style: { display: 'flex', alignItems: 'center', gap: '5px' } }, h('div', { class: 'tp-btn', style: { background: t.btn } }), t.dot ? h('span', { class: 'sdot', style: { background: t.dot } }) : null))),
+    h('div', { class: 'theme-name' }, t.name), h('div', { class: 'muted small' }, t.desc))));
+}
+
 function settingsGeneral() {
   const s = state.settings;
+  const classic = !s.ui.skin || s.ui.skin === 'classic';
   return h('div', null,
-    group('Wygląd', [row('Motyw', segmented([{ value: 'system', label: 'Systemowy' }, { value: 'light', label: 'Jasny' }, { value: 'dark', label: 'Ciemny' }], s.ui.theme, (v) => saveSettings({ ui: { theme: v } }, true)), { icon: 'paint', color: 'var(--pink)', hint: isMobile() ? 'Na telefonie motyw zależy od ustawień systemu.' : null })]),
+    h('section', { class: 'group' }, h('h3', { class: 'group-title' }, 'Motyw'), h('div', { class: 'group-body' }, themePicker()), h('p', { class: 'group-footer' }, 'Motywy Aira, Menu, Nothing i Reagle są jasne. Klasyczny ma też wersję ciemną.')),
+    classic ? group('Tryb', [row('Jasny / ciemny', segmented([{ value: 'system', label: 'Systemowy' }, { value: 'light', label: 'Jasny' }, { value: 'dark', label: 'Ciemny' }], s.ui.theme, (v) => saveSettings({ ui: { theme: v } }, true)), { icon: 'paint', color: 'var(--pink)', hint: isMobile() ? 'Na telefonie zależy od ustawień systemu.' : null })]) : null,
     group('Dane', [
       row('Folder danych', h('span', { class: 'path', style: { maxWidth: '380px' } }, state.info.dataDir), { icon: 'folder', color: 'var(--orange)', hint: state.info.portable ? 'Wersja przenośna – dane leżą obok pliku .exe.' : 'Aplikacja robi codzienną kopię (7 ostatnich dni).' }),
       row('Kopia drzewa i zapisanych wpisów', h('div', { style: { display: 'flex', gap: '6px' } }, h('button', { class: 'btn sm', onclick: exportBackup }, 'Zapisz kopię'), importButton()), { icon: 'upload', color: 'var(--green)' }),
@@ -1056,99 +1099,94 @@ function settingsGeneral() {
       'Rodowód korzysta z publicznych wyszukiwarek: Geneteka (Polskie Towarzystwo Genealogiczne), Poznań Project, BaSIA (WTG „Gniazdo”). Aplikacja nie jest z nimi powiązana. Indeksy tworzą wolontariusze – jeśli znajdziesz błąd, zgłoś go w serwisie źródłowym.')]));
 }
 
-function accountCard() {
-  const C = state.claude;
-  const st = C.status;
-  const wrap = h('div', { class: 'account' });
-  if (!st) { wrap.append(h('div', { class: 'acc-row' }, spinner(18), h('span', { class: 'muted' }, 'Sprawdzam połączenie z kontem Claude…'))); return wrap; }
-  const logo = (cls) => h('div', { class: 'acc-logo ' + (cls || ''), html: icon(st.loggedIn ? 'checkCircle' : 'person', 24) });
-  if (st.loggedIn) {
-    wrap.append(h('div', { class: 'acc-row' }, logo('ok'),
-      h('div', { style: { flex: 1 } }, h('div', { class: 'acc-title' }, 'Połączono z kontem Claude'), h('div', { class: 'muted small' }, [st.email, st.plan ? `plan ${st.plan}` : null].filter(Boolean).join(' · ') || 'Aplikacja korzysta z Twojego planu Claude.')),
-      h('button', { class: 'btn', onclick: (e) => busy(e.currentTarget, async () => { try { toast(await api.testAi(), 'success', 5000); } catch (er) { errToast(er); } }, 'Testuję…') }, iconEl('bolt', 14), 'Testuj'),
-      h('button', { class: 'btn danger', onclick: async () => { try { C.status = await api.claudeLogout(); render(); } catch (er) { errToast(er); } } }, 'Wyloguj')));
-    return wrap;
-  }
-  if (!st.installed) {
-    wrap.append(h('div', { class: 'acc-row' }, logo(),
-      h('div', { style: { flex: 1 } }, h('div', { class: 'acc-title' }, 'Połącz aplikację ze swoim kontem Claude'), h('div', { class: 'muted small' }, 'Jednorazowo zainstaluję oficjalny program Claude Code od Anthropic (ok. 1 minuty), a potem otworzę stronę logowania Claude.')),
-      h('button', { class: 'btn primary lg', disabled: C.installing || null, onclick: installAndLogin }, C.installing ? spinner(14) : iconEl('upload', 15), C.installing ? 'Instaluję…' : 'Zainstaluj i połącz')));
-    if (C.installing || C.log) wrap.append(h('pre', { class: 'acc-log' }, (C.log || '').split('\n').slice(-6).join('\n')));
-    return wrap;
-  }
-  const L = C.login;
-  if (!L) {
-    wrap.append(h('div', { class: 'acc-row' }, logo(),
-      h('div', { style: { flex: 1 } }, h('div', { class: 'acc-title' }, 'Zaloguj się swoim kontem Claude'), h('div', { class: 'muted small' }, 'Otworzy się strona logowania Claude w przeglądarce – zaloguj się tak samo jak na claude.ai.')),
-      h('button', { class: 'btn primary lg', onclick: startLogin }, iconEl('key', 15), 'Zaloguj się')));
-    return wrap;
-  }
-  const code = h('input', { class: 'input', style: { flex: 1 }, placeholder: 'Wklej kod ze strony logowania (jeśli się pojawił)' });
-  wrap.append(
-    h('div', { class: 'acc-row' }, h('div', { class: 'acc-logo' }, spinner(20)),
-      h('div', { style: { flex: 1 } }, h('div', { class: 'acc-title' }, 'Czekam na zalogowanie w przeglądarce…'), h('div', { class: 'muted small' }, 'Zaloguj się na stronie Claude, która otworzyła się w przeglądarce. Po zalogowaniu aplikacja połączy się sama.')),
-      h('button', { class: 'btn', onclick: async () => { await api.claudeCancel(); C.login = null; render(); } }, 'Anuluj')),
-    h('div', { class: 'acc-sub' },
-      L.url ? h('button', { class: 'btn plain sm', onclick: () => api.openExternal(L.url) }, iconEl('globe', 12), 'Przeglądarka się nie otworzyła? Otwórz stronę logowania') : null,
-      h('div', { style: { display: 'flex', gap: '8px', marginTop: '8px' } }, code,
-        h('button', { class: 'btn primary', onclick: async () => { if (!code.value.trim()) return; try { await api.claudeCode(code.value); toast('Przekazano kod – trwa łączenie…', 'info', 3000); } catch (er) { errToast(er); } } }, 'Zatwierdź kod'))));
-  return wrap;
+// ════════════════════════════════ USTAWIENIA → AI ════════════════════════════════
+// Konta i model lokalny – account.js (wspólne ze Skrybą). Tu: przydział zadań, Test trafności, telefon.
+function benchChip(key) {
+  const b = (state.settings.ai.bench || {})[key];
+  if (!b) return null;
+  const v = BENCH.verdict(b, state.settings.ai.bench.ref);
+  return h('span', { class: 'chip ' + (v.ok ? 'green' : 'orange'), title: v.label }, `${Math.round(b.score * 100)}% · ${v.ok ? 'jak Claude' : 'słabszy'}`);
 }
 
-async function refreshClaude() {
-  try { state.claude.status = await api.claudeStatus(); } catch (e) { state.claude.status = { installed: false, loggedIn: false }; }
-  renderSidebar();
-  if (state.view === 'settings' || state.view === 'search') { if (!document.activeElement || document.activeElement.tagName !== 'INPUT') render(); }
-}
-async function installAndLogin() {
-  const C = state.claude;
-  C.installing = true; C.log = ''; render();
-  try {
-    C.status = await api.claudeInstall();
-    C.installing = false; render();
-    if (C.status.installed && !C.status.loggedIn) await startLogin();
-  } catch (e) { C.installing = false; errToast(e); render(); }
-}
-async function startLogin() {
-  const C = state.claude;
-  try { C.login = { stage: 'start' }; render(); await api.claudeLogin(); await loadSettings(); } catch (e) { C.login = null; errToast(e); render(); }
-}
-
-function settingsAi() {
-  const s = state.settings;
-  const mobile = isMobile();
-  const status = h('div', { class: 'status-line' });
-  const adv = mobile || state.claude.advanced || s.ai.provider === 'api';
-  const testBtn = h('button', { class: 'btn' }, iconEl('bolt', 14), 'Testuj połączenie');
-  testBtn.addEventListener('click', () => busy(testBtn, async () => {
-    status.className = 'status-line'; status.replaceChildren(spinner(12), ' Łączę…');
-    try { const r = await api.testAi(); status.className = 'status-line ok'; status.replaceChildren(iconEl('checkCircle', 14), r); } catch (e) { status.className = 'status-line bad'; status.replaceChildren(iconEl('warn', 14), e.message); }
-  }, 'Testuję…'));
-  const keyInput = h('input', { class: 'input', type: 'password', style: { width: mobile ? '100%' : '300px' }, placeholder: state.hasApiKey ? '•••••••• (zapisany)' : 'sk-ant-…' });
-  const ccStatus = state.claudePath ? h('div', { class: 'status-line ok' }, iconEl('checkCircle', 14), h('span', { class: 'path' }, state.claudePath)) : h('div', { class: 'status-line bad' }, iconEl('warn', 14), 'Nie znaleziono Claude Code');
+function settingsAiTab() {
+  if (isMobile()) return settingsAiMobile();
+  const s = state.settings.ai;
+  const connected = ['claude-code', 'codex', 'gemini'].filter((id) => (s.connected || {})[id]);
+  const opts = [{ value: 'auto', label: `Jak wyżej (${PROVIDER_NAME[s.provider] || s.provider})` },
+    ...connected.map((id) => ({ value: id, label: PROVIDER_NAME[id] })),
+    ...(s.local && s.local.model ? [{ value: 'local', label: `Lokalny model (${s.local.model})` }] : []),
+    ...(state.hasApiKey ? [{ value: 'api', label: 'Klucz API Claude' }] : []), { value: 'none', label: 'Bez AI' }];
+  const taskRow = (key, label, hint, ic, color) => row(label, select(opts, (s.tasks || {})[key] || 'auto', (v) => saveSettings({ ai: { tasks: { [key]: v } } }, true), { style: { maxWidth: '260px' } }), { icon: ic, color, hint });
+  const lv = s.provider === 'local' || Object.values(s.tasks || {}).includes('local') ? localVerdict() : null;
   return h('div', null,
-    !mobile && s.ai.provider === 'claude-code' ? h('div', { class: 'group' }, h('h3', { class: 'group-title' }, 'Konto Claude'), h('div', { class: 'group-body' }, accountCard()),
-      h('p', { class: 'group-footer' }, 'Logujesz się na oficjalnej stronie Claude – aplikacja nie widzi Twojego hasła i nie przechowuje danych logowania. Zapytania wykonuje program Claude Code w ramach Twojego planu (Pro/Max).')) : null,
-    group('Do czego służy Claude w Rodowodzie', [h('div', { style: { padding: '10px 14px' } }, h('ul', { class: 'bullets' },
-      h('li', null, 'warianty pisowni nazwisk i imion (łacina, niemiecki, rosyjski, dawne formy),'),
-      h('li', null, 'odczyt i tłumaczenie skanów aktów,'),
-      h('li', null, 'plan dalszych poszukiwań dla osoby z drzewa (szacowanie dat, hipotezy, kolejne zapytania).')))]),
-    group('Model', [
-      s.ai.provider === 'claude-code'
-        ? row('Model Claude', select([{ value: 'sonnet', label: 'Sonnet (zalecany)' }, { value: 'opus', label: 'Opus (najlepszy do trudnych skanów)' }, { value: 'haiku', label: 'Haiku (najszybszy)' }], s.ai.model, (v) => saveSettings({ ai: { model: v } })), { icon: 'sparkles', color: 'var(--purple)' })
-        : row('Model Claude', select([{ value: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 (zalecany)' }, { value: 'claude-opus-5-5', label: 'Claude Opus 5.5' }, { value: 'claude-haiku-5-5', label: 'Claude Haiku 5.5' }], s.ai.apiModel, (v) => saveSettings({ ai: { apiModel: v } })), { icon: 'sparkles', color: 'var(--purple)' }),
-      row('Wyszukiwanie w internecie przy planie poszukiwań', toggle(s.ai.useWebSearch, (v) => saveSettings({ ai: { useWebSearch: v } }, true)), { icon: 'globe', color: 'var(--teal)', hint: 'Claude sprawdza przynależność parafii, zasób archiwów i dostępność skanów.' })
-    ]),
-    !mobile ? h('div', { class: 'group' }, h('button', { class: 'btn plain', onclick: () => { state.claude.advanced = !adv; render(); } }, iconEl(adv ? 'chevronL' : 'chevronR', 12), adv ? 'Ukryj ustawienia zaawansowane' : 'Ustawienia zaawansowane')) : null,
-    adv ? h('div', null,
-      !mobile ? group('Sposób połączenia', [row('Dostawca', segmented([{ value: 'claude-code', label: 'Konto Claude' }, { value: 'api', label: 'Klucz API' }], s.ai.provider, async (v) => { await saveSettings({ ai: { provider: v } }, true); render(); if (v === 'claude-code') refreshClaude(); }), { icon: 'cpu', color: 'var(--accent)' })], 'Klucz API (platform.claude.com) jest rozliczany osobno, za faktyczne zużycie.') : null,
-      s.ai.provider === 'api' || mobile ? group('Klucz API', [
-        row('Klucz', h('div', { style: { display: 'flex', gap: '6px', width: '100%' } }, keyInput, h('button', { class: 'btn', onclick: async () => { try { state.hasApiKey = await api.setApiKey(keyInput.value); keyInput.value = ''; toast(state.hasApiKey ? 'Zapisano klucz' : 'Usunięto klucz', 'success'); render(); } catch (e) { errToast(e); } } }, 'Zapisz')), { icon: 'key', color: 'var(--green)', stack: mobile }),
-        row('Pobierz klucz', h('button', { class: 'btn sm', onclick: () => api.openExternal('https://platform.claude.com/settings/keys') }, 'platform.claude.com'), { icon: 'globe', color: 'var(--teal)' })
-      ], mobile ? 'Na telefonie Claude działa z kluczem API. Klucz jest zapisany tylko na tym urządzeniu.' : null) : group('Claude Code', [
-        row('Program', h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px', alignItems: 'flex-end' } }, ccStatus, h('button', { class: 'btn sm', onclick: async () => { try { const p = await api.browseClaude(); if (p) { await loadSettings(); await refreshClaude(); } } catch (e) { errToast(e); } } }, 'Wskaż ręcznie…')), { icon: 'cpu', color: 'var(--orange)' })
-      ]),
-      h('div', { class: 'group', style: { display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' } }, testBtn, status)) : null);
+    settingsAi(),
+    lv && !lv.ok && s.local && s.local.model ? h('div', { class: 'note-box warn', style: { margin: '0 0 16px' } }, iconEl('warn', 14), h('span', null, `Model lokalny${s.local.model ? ' ' + s.local.model : ''}: ${lv.label}. Asystent nie powierzy mu rozstrzygania dopasowań – niejednoznaczne przypadki zostawi Tobie. Uruchom Test trafności poniżej.`)) : null,
+    group('Kto wykonuje które zadanie', [
+      taskRow('assistant', 'Asystent – rozstrzyganie dopasowań', 'Najważniejsze dla trafności drzewa. Zalecany Claude albo model, który zaliczył Test trafności.', 'wand', 'var(--accent)'),
+      taskRow('scan', 'Odczyt skanów aktów', 'Wymaga rozumienia obrazu: Claude, ChatGPT albo lokalny model z obrazem.', 'scroll', 'var(--orange)'),
+      taskRow('variants', 'Warianty pisowni', 'Proste zadanie – dobrze radzą sobie też Bieliki.', 'filter', 'var(--green)'),
+      taskRow('research', 'Plan poszukiwań', 'Claude może przy tym sprawdzać informacje w internecie.', 'sparkles', 'var(--purple)'),
+      row('Wyszukiwanie w internecie przy planie poszukiwań', toggle(s.useWebSearch !== false, (v) => saveSettings({ ai: { useWebSearch: v } }, true)), { icon: 'globe', color: 'var(--teal)', hint: 'Działa z Claude (konto lub klucz API).' })
+    ], 'Gdy wybrany dostawca nie potrafi zadania (np. Gemini nie czyta obrazów) albo skończy mu się limit, Rodowód użyje kolejnego połączonego.'),
+    benchPanel());
 }
+
+function benchPanel() {
+  const s = state.settings.ai;
+  const B = state.bench;
+  const bench = s.bench || {};
+  const models = ((state.local.status && state.local.status.models) || []).map((m) => m.name);
+  const refId = s.connected && s.connected['claude-code'] ? 'claude-code' : state.hasApiKey ? 'api' : ['codex', 'gemini'].find((id) => (s.connected || {})[id]);
+  if (!B.model && models.length) B.model = s.local.model || models[0];
+  const ref = bench.ref;
+  const rows = [];
+  rows.push(h('div', { style: { padding: '12px 14px' } },
+    h('p', { class: 'small', style: { marginTop: 0 } }, `${BENCH.cases().length} zadań ze znanymi odpowiedziami – dokładnie takich, jakie asystent wysyła do AI: imiona po łacinie i rosyjsku, nazwiska -ówna i „primo voto”, imiennicy, pułapki z wiekiem i przypadki, w których trzeba się wstrzymać. Najgroźniejszy błąd – wskazanie złego wpisu – liczony jest osobno. Model lokalny dostaje znaczek „jak Claude”, gdy nie wypada gorzej od wzorca.`),
+    h('div', { class: 'bench-row' },
+      models.length ? select(models.map((m) => ({ value: m, label: m })), B.model, (v) => { B.model = v; }, { style: { maxWidth: '360px' } }) : h('span', { class: 'muted small' }, 'Najpierw pobierz model lokalny (sekcja wyżej, tryb „Lokalny model”).'),
+      models.length ? h('button', { class: 'btn primary', disabled: B.running || null, onclick: () => runBench('local') }, B.running === 'local' ? spinner(13) : iconEl('bolt', 13), 'Testuj model lokalny') : null,
+      refId ? h('button', { class: 'btn', disabled: B.running || null, onclick: () => runBench('ref', refId) }, B.running === 'ref' ? spinner(13) : iconEl('checkCircle', 13), ref ? 'Odśwież wzorzec' : `Zmierz wzorzec (${PROVIDER_NAME[refId]})`) : h('span', { class: 'muted small' }, 'Połącz Claude, aby zmierzyć wzorzec.')),
+    B.running ? h('div', { style: { marginTop: '10px' } }, h('div', { class: 'progress' }, h('div', { style: { width: Math.round((B.step / (B.total || 1)) * 100) + '%' } })), h('div', { class: 'muted small', style: { marginTop: '4px' } }, `Zadanie ${B.step} z ${B.total}…`)) : null));
+  const line = (label, r, verdict) => h('tr', null, h('td', null, h('b', null, label)), h('td', null, `${Math.round(r.score * 100)}%`), h('td', null, String(r.dangerous)), h('td', null, `${(r.secs / Math.max(1, r.results.length)).toFixed(1)} s`), h('td', null, verdict ? h('span', { class: 'chip ' + (verdict.ok ? 'green' : 'orange') }, verdict.label) : h('span', { class: 'chip blue' }, 'wzorzec')));
+  const tested = Object.entries(bench).filter(([k]) => k.startsWith('local:'));
+  if (ref || tested.length) {
+    rows.push(h('table', { class: 'tbl' }, h('thead', null, h('tr', null, ['Model', 'Trafność', 'Błędy groźne', 'Czas / zadanie', 'Werdykt'].map((x) => h('th', null, x)))),
+      h('tbody', null, ref ? line(ref.label || 'Wzorzec', ref) : null, ...tested.map(([k, r]) => line(k.slice(6), r, BENCH.verdict(r, ref))))));
+    const last = tested.find(([k]) => k === 'local:' + B.model);
+    if (last) rows.push(h('details', { class: 'more', style: { padding: '0 14px 12px' } }, h('summary', null, `Szczegóły: ${B.model}`), h('ul', { class: 'bullets small' }, last[1].results.map((r) => h('li', null, `${r.score === 1 ? '✓' : r.dangerous ? '✕' : '◐'} ${r.name} – ${r.note} (${(r.ms / 1000).toFixed(1)} s)`)))));
+  }
+  return h('section', { class: 'group' }, h('h3', { class: 'group-title' }, 'Test trafności modeli'), h('div', { class: 'group-body' }, rows));
+}
+
+async function runBench(kind, refId) {
+  const B = state.bench;
+  if (B.running) return;
+  B.running = kind; B.step = 0; B.total = BENCH.cases().length;
+  render();
+  try {
+    const ask = (task) => api.aiRun({ provider: kind === 'local' ? 'local' : refId, model: kind === 'local' ? B.model : undefined, system: task.system, prompt: task.prompt });
+    const res = await BENCH.run(ask, (i) => { B.step = i; const bar = document.querySelector('.bench-row + div .progress > div'); if (bar) bar.style.width = Math.round((i / B.total) * 100) + '%'; });
+    const key = kind === 'local' ? 'local:' + B.model : 'ref';
+    if (kind === 'ref') res.label = PROVIDER_NAME[refId];
+    await saveSettings({ ai: { bench: { [key]: { score: res.score, dangerous: res.dangerous, errors: res.errors, secs: res.secs, results: res.results, at: res.at, label: res.label } } } }, true);
+    const v = kind === 'local' ? BENCH.verdict(res, state.settings.ai.bench.ref) : null;
+    toast(kind === 'local' ? `${B.model}: ${Math.round(res.score * 100)}% – ${v.label}` : `Wzorzec: ${Math.round(res.score * 100)}%`, v && !v.ok ? 'info' : 'success', 7000);
+  } catch (e) { errToast(e); }
+  B.running = false;
+  render();
+}
+
+function settingsAiMobile() {
+  const s = state.settings;
+  const keyInput = h('input', { class: 'input', type: 'password', style: { width: '100%' }, placeholder: state.hasApiKey ? '•••••••• (zapisany)' : 'sk-ant-…' });
+  return h('div', null,
+    group('Claude na telefonie', [
+      row('Klucz API', h('div', { style: { display: 'flex', gap: '6px', width: '100%' } }, keyInput, h('button', { class: 'btn', onclick: async () => { try { state.hasApiKey = await api.setApiKey(keyInput.value); keyInput.value = ''; toast(state.hasApiKey ? 'Zapisano klucz' : 'Usunięto klucz', 'success'); render(); } catch (e) { errToast(e); } } }, 'Zapisz')), { icon: 'key', color: 'var(--green)', stack: true }),
+      row('Model', select([{ value: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 (zalecany)' }, { value: 'claude-opus-5-5', label: 'Claude Opus 5.5' }, { value: 'claude-haiku-5-5', label: 'Claude Haiku 5.5' }], s.ai.apiModel, (v) => saveSettings({ ai: { apiModel: v } })), { icon: 'sparkles', color: 'var(--purple)' }),
+      row('Pobierz klucz', h('button', { class: 'btn sm', onclick: () => api.openExternal('https://platform.claude.com/settings/keys') }, 'platform.claude.com'), { icon: 'globe', color: 'var(--teal)' })
+    ], 'Konta ChatGPT/Gemini/Claude i modele lokalne działają w wersji na komputer. Na telefonie AI łączy się kluczem API – zapisanym tylko na tym urządzeniu.'),
+    h('div', { class: 'group' }, h('button', { class: 'btn', onclick: (e) => busy(e.currentTarget, async () => { try { toast(await api.testAi(), 'success', 5000); } catch (er) { errToast(er); } }, 'Testuję…') }, iconEl('bolt', 14), 'Testuj połączenie')));
+}
+
 
 init().catch((e) => { document.body.innerHTML = '<pre style="padding:20px;white-space:pre-wrap">Błąd uruchamiania aplikacji:\n' + (e && e.stack ? e.stack : e) + '</pre>'; });

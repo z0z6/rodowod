@@ -22,6 +22,33 @@ i (opcjonalnie) korzysta z Twojego konta Claude.
 - Linki do serwisów bez interfejsu zapytań: Metryki (PTG), Szukaj w Archiwach, Lubgens, Sejm-Wielki, GenBaza.
 - Eksport wyników do CSV (Excel), zapisane wpisy, kopia zapasowa danych.
 
+### Asystent przodków
+Wpisujesz dziadków (imiona, nazwiska, daty, miejscowości, ewentualnie imiona ich rodziców). Asystent szuka ich aktów
+i z Twoją pomocą ustala pradziadków, a potem sam idzie w górę drzewa – pokolenie po pokoleniu:
+akt urodzenia → rodzice → ich ślub (wiek nowożeńców, ich rodzice) → akty urodzenia rodziców → …
+- Każdego kandydata punktuje kod: imiona z wariantami (łacina, niemiecki, rosyjski), nazwiska -ska/-owa/-ówna/„z Kowalskich”,
+  lata, imiona rodziców, małżonek, parafia. Nazwisko „Kowal” nie jest wariantem „Kowalski”.
+- Pewne dopasowania (≥ 80 pkt i 15 pkt przewagi) od prapradziadków wzwyż mogą być przyjmowane automatycznie – zawsze z opcją „Cofnij”.
+  Dziadków i pradziadków zawsze potwierdzasz Ty.
+- Niejednoznaczne przypadki rozstrzyga AI (może też nie wybrać nikogo) – wskazanie AI czeka na Twoje potwierdzenie.
+- Oczekujące propozycje nie zmieniają drzewa. Gdy nic więcej nie da się znaleźć, asystent kieruje do **Wizualizacji rodu**:
+  drzewo przodków z małżeństwami (⚭ rok, parafia) i wachlarz, z eksportem do SVG i PNG.
+
+### AI: konta, model lokalny i Test trafności
+- **Konta przez strony producentów** (jak w Skrybie): Claude (Claude Code, plan Pro/Max), ChatGPT (Codex CLI, działa na darmowym koncie),
+  Google Gemini (Antigravity CLI, darmowe konto). Instalacja programu i logowanie jednym przyciskiem – hasło wpisujesz tylko na stronie producenta.
+- **Model lokalny (Ollama)**: polecane Bielik Minitron 7B v3 (mieści się na karcie 6 GB), Bielik 11B v3.1 (mocniejszy, wolniejszy na 6 GB)
+  i Qwen 3.5 9B (rozumie obraz – lokalny odczyt skanów).
+- **Test trafności**: 11 zadań genealogicznych ze znanymi odpowiedziami, dokładnie takich, jakie asystent wysyła do AI (imiona po łacinie
+  i rosyjsku, „primo voto”, imiennicy, pułapki z wiekiem, przypadki do wstrzymania się). Model lokalny dostaje znaczek „jak Claude” tylko,
+  gdy wypada nie gorzej niż wzorzec i nie robi więcej groźnych błędów. Bez zaliczonego testu asystent nie powierzy mu rozstrzygania dopasowań.
+- Przydział zadań: asystent, odczyt skanów, warianty i plan poszukiwań mogą korzystać z różnych dostawców.
+
+### Motywy
+Klasyczny (macOS, jasny/ciemny) oraz cztery motywy wzorowane na wizualizacjach z paczki UX: **Aira** (ciepła biel, czarne pigułki,
+pomarańczowa kropka), **Menu** (chłodna szarość, pływające panele), **Nothing** (kropkowe nagłówki Doto, czerwony akcent),
+**Reagle** (szkło na szarości, ciemne akcenty).
+
 > Indeks to drogowskaz, nie dowód. Zawsze otwórz skan aktu i cytuj sygnaturę archiwum.
 
 ## Szacunek dla serwisów
@@ -33,10 +60,9 @@ Rodowód nie jest powiązany z PTG, Poznań Project, WTG „Gniazdo” ani archi
 
 ## Claude
 
-- **Komputer:** Ustawienia → Claude → „Zainstaluj i połącz”. Aplikacja instaluje oficjalny program Claude Code
-  i otwiera stronę logowania Claude – hasła nie widzi i nie przechowuje. Wymaga planu Pro lub Max.
-  W ustawieniach zaawansowanych można zamiast tego użyć klucza API z [platform.claude.com](https://platform.claude.com/settings/keys).
-- **Android:** klucz API (Ustawienia → Claude).
+- **Komputer:** Ustawienia → AI → „Konto AI” → „Połącz” przy Claude, ChatGPT albo Gemini, albo „Lokalny model”.
+  W ustawieniach zaawansowanych można też użyć klucza API z [platform.claude.com](https://platform.claude.com/settings/keys).
+- **Android:** klucz API Claude (Ustawienia → AI).
 - Wyszukiwanie w bazach i drzewo działają bez Claude.
 
 ## Pobieranie
@@ -69,7 +95,8 @@ npm test         # testy logiki (parsery na prawdziwych odpowiedziach serwisów)
 
 - `src/renderer/lib/` – wspólny rdzeń (przeglądarka, Electron, Node): `sources.js` (zapytania i parsery baz),
   `search.js` (koordynator z kolejką na serwis), `variants.js`, `tree.js` (drzewo + GEDCOM), `ai-tasks.js`.
-- `src/main/` – Electron: okno, zapytania HTTP tylko do dozwolonych serwisów, konto Claude, zapis plików.
+- `src/main/` – Electron: okno, zapytania HTTP tylko do dozwolonych serwisów, konta AI i Ollama (`accounts.js`, `ai/` – wspólne ze Skrybą), zapis plików.
+- `src/renderer/lib/assistant.js` – silnik asystenta (punktacja, decyzje, cofanie), `lib/benchmark.js` – Test trafności.
 - `src/renderer/platform-android.js` – ten sam `window.api` na Androidzie (Capacitor: natywne HTTP, pliki, klucz API).
 - Próbki odpowiedzi w `test/fixtures` pochodzą z projektu [polish-archives-mcp](https://github.com/ianderso/polish-archives-mcp) (MIT),
   którego notatki o interfejsach serwisów posłużyły do napisania parserów.

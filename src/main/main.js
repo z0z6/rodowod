@@ -4,8 +4,10 @@ const path = require('path');
 const fs = require('fs');
 
 const { Store } = require('./store');
-const { ClaudeAccount } = require('./claude-account');
-const { ClaudeCodeProvider, ApiProvider, findClaude } = require('./ai/providers');
+const { Accounts } = require('./accounts');
+const { createProvider, providerChain, ACCOUNT_IDS, MODES, DEFS, CAPS, findClaude } = require('./ai/providers');
+const ollama = require('./ai/ollama');
+const cliTools = require('./ai/cli-tools');
 const sources = require('../renderer/lib/sources');
 
 app.setName('Rodowód');
@@ -20,7 +22,8 @@ const USER_AGENT = `Rodowod/${app.getVersion()} (+https://github.com/z0z6/rodowo
 if (!app.requestSingleInstanceLock()) app.quit();
 
 let win = null;
-let store, account;
+let store, accounts;
+let pullAbort = null;
 
 const secretsFile = () => path.join(dataDir, 'klucz.bin');
 function getApiKey() {
@@ -35,9 +38,66 @@ function setApiKey(key) {
   if (safeStorage.isEncryptionAvailable()) fs.writeFileSync(secretsFile(), safeStorage.encryptString(key));
   else fs.writeFileSync(secretsFile(), 'b64:' + Buffer.from(key, 'utf8').toString('base64'));
 }
-function getProvider() {
-  const s = store.settings;
-  return s.ai.provider === 'api' ? new ApiProvider(s, getApiKey) : new ClaudeCodeProvider(s);
+function getProvider(id, overrides) {
+  const settings = overrides ? { ...store.settings, ai: { ...store.settings.ai, ...overrides } } : store.settings;
+  return createProvider(id || store.settings.ai.provider, settings, getApiKey);
+}
+
+function setConnected(id, value) {
+  const ai = store.settings.ai;
+  const conn = ai.connected || {};
+  const patch = { ai: { connected: { [id]: value } } };
+  const currentOk = ai.provider === 'local' || (ai.provider === 'api' ? !!getApiKey() : ai.provider !== 'none' && !!conn[ai.provider]);
+  if (value && ai.provider !== id && (ai.provider === 'none' || !currentOk)) patch.ai.provider = id;
+  if (!value && ai.provider === id) patch.ai.provider = ACCOUNT_IDS.find((x) => x !== id && conn[x]) || 'none';
+  store.updateSettings(patch);
+}
+function setDetectedPlan(id, plan) {
+  const cur = (store.settings.ai.detected || {})[id] || {};
+  if (cur.tier === plan.tier && cur.plan === plan.plan) return;
+  store.updateSettings({ ai: { detected: { [id]: { tier: plan.tier, plan: plan.plan, at: new Date().toISOString() } } } });
+}
+const localBase = () => (store.settings.ai.local && store.settings.ai.local.url) || ollama.DEFAULT_URL;
+
+// Kolejność dostawców dla zadania: wybrany do zadania (albo główny sposób pracy), potem – przy limicie
+// albo braku potrzebnej możliwości (obraz) – kolejne połączone konta. Klucz API tylko z wyraźnego wyboru.
+function chainFor(task, needImages) {
+  const ai = store.settings.ai;
+  const pick = (ai.tasks || {})[task];
+  const first = pick && pick !== 'auto' && MODES.includes(pick) ? pick : ai.provider;
+  let chain = first === ai.provider ? providerChain(ai) : [first, ...providerChain(ai).filter((x) => x !== first)];
+  if (needImages) {
+    const capable = (id) => (id === 'api' ? !!getApiKey() && first === 'api' : id === 'local' ? !!(ai.local.visionModel || ai.local.model) : CAPS[id] && CAPS[id].images && (ai.connected || {})[id]);
+    chain = [...new Set([...chain, 'claude-code', 'codex'])].filter((id) => id !== 'none' && capable(id));
+  }
+  return chain.length ? chain : ['none'];
+}
+
+async function aiRun(req) {
+  const images = req.images || [];
+  // Test trafności: konkretny dostawca i model, bez zastępstw
+  if (req.provider) {
+    const over = req.provider === 'local' && req.model ? { local: { ...store.settings.ai.local, model: req.model } } : null;
+    const p = getProvider(req.provider, over);
+    const t0 = Date.now();
+    const r = await p.run({ system: req.system, prompt: req.prompt, images, webSearch: false, maxTokens: 4000 });
+    return { text: r.text, provider: p.label, ms: Date.now() - t0 };
+  }
+  let lastErr = null;
+  for (const id of chainFor(req.task || 'assistant', images.length > 0)) {
+    const over = id === 'local' && images.length && store.settings.ai.local.visionModel ? { local: { ...store.settings.ai.local, model: store.settings.ai.local.visionModel } } : null;
+    const p = getProvider(id, over);
+    const web = !!req.webSearch && store.settings.ai.useWebSearch && CAPS[id] && CAPS[id].web;
+    try {
+      const t0 = Date.now();
+      const r = await p.run({ system: String(req.system || ''), prompt: String(req.prompt || ''), images, webSearch: web, maxTokens: 12000 });
+      return { text: r.text, provider: p.label, ms: Date.now() - t0 };
+    } catch (e) {
+      lastErr = e;
+      if (!['AI_LIMIT', 'AI_NOIMG'].includes(e.code)) throw e;
+    }
+  }
+  throw lastErr || new Error(images.length ? 'Żaden połączony sposób pracy z AI nie odczytuje obrazów. Połącz konto Claude lub ChatGPT albo pobierz lokalny model z rozumieniem obrazu.' : 'Nie wybrano sposobu pracy z AI.');
 }
 
 function emit(channel, payload) { if (win && !win.isDestroyed()) win.webContents.send(channel, payload); }
@@ -161,23 +221,64 @@ function registerIpc() {
   handle('http:request', (req) => httpRequest(req));
 
   handle('apikey:set', (key) => { setApiKey((key || '').trim()); return !!getApiKey(); });
-  handle('ai:test', () => getProvider().test());
-  handle('ai:run', async (req) => {
-    const r = await getProvider().run({ system: String(req.system || ''), prompt: String(req.prompt || ''), images: req.images || [], webSearch: !!req.webSearch && store.settings.ai.useWebSearch, maxTokens: 12000 });
-    return { text: r.text };
+  handle('ai:run', (req) => aiRun(req || {}));
+  handle('ai:mode', (mode) => {
+    if (!MODES.includes(mode)) throw new Error('Nieznany sposób pracy z AI.');
+    return store.updateSettings({ ai: { provider: mode } });
   });
-  handle('claude:status', () => account.status());
-  handle('claude:install', () => account.install());
-  handle('claude:login', () => { store.updateSettings({ ai: { provider: 'claude-code' } }); return account.startLogin(); });
-  handle('claude:code', (code) => account.submitCode(code));
-  handle('claude:cancel', () => { account.cancelLogin(); return true; });
-  handle('claude:logout', () => account.logout());
-  handle('ai:browseClaude', async () => {
-    const r = await dialog.showOpenDialog(win, { title: 'Wskaż program Claude Code', properties: ['openFile'] });
+  handle('ai:test', async (id) => {
+    const target = id || store.settings.ai.provider;
+    const r = await getProvider(target).test();
+    if (ACCOUNT_IDS.includes(target) && !(store.settings.ai.connected || {})[target]) setConnected(target, true);
+    return r;
+  });
+  const accId = (id) => { if (!ACCOUNT_IDS.includes(id)) throw new Error('Nieznane konto AI.'); return id; };
+  handle('account:status', (id) => accounts.status(accId(id)));
+  handle('account:install', (id) => accounts.install(accId(id)));
+  handle('account:login', (id, mode) => accounts.startLogin(accId(id), mode));
+  handle('account:code', (id, code) => accounts.submitCode(accId(id), code));
+  handle('account:cancel', (id) => { accounts.cancelLogin(accId(id)); return true; });
+  handle('account:logout', (id) => accounts.logout(accId(id)));
+  handle('account:plan', (id, value) => {
+    accId(id);
+    if (!['auto', 'free', 'paid'].includes(value)) throw new Error('Nieznany plan.');
+    store.updateSettings({ ai: { plans: { [id]: value } } });
+    return accounts.status(id);
+  });
+  handle('account:browse', async (id) => {
+    accId(id);
+    const r = await dialog.showOpenDialog(win, { title: `Wskaż program ${DEFS[id].program}`, properties: ['openFile'] });
     if (r.canceled || !r.filePaths[0]) return null;
-    store.updateSettings({ ai: { claudePath: r.filePaths[0] } });
-    return r.filePaths[0];
+    store.updateSettings({ ai: { paths: { [id]: r.filePaths[0] } } });
+    return accounts.status(id);
   });
+  handle('local:status', () => ollama.status(localBase(), (store.settings.ai.paths || {}).local));
+  handle('local:start', async () => { await ollama.start(localBase(), (store.settings.ai.paths || {}).local); return ollama.status(localBase()); });
+  handle('local:install', async () => {
+    const r = await ollama.install((text) => emit('local:log', text));
+    if (!r.terminal) cliTools.refreshPath();
+    return { ...r, status: await ollama.status(localBase()) };
+  });
+  handle('local:pull', async (model) => {
+    const name = String(model || '').trim();
+    if (!name) throw new Error('Podaj nazwę modelu.');
+    if (ollama.isCloudModel(name)) throw new Error('To model chmurowy Ollama – Rodowód korzysta tylko z modeli działających na tym komputerze.');
+    if (pullAbort) throw new Error('Trwa już pobieranie modelu.');
+    pullAbort = new AbortController();
+    try { await ollama.pull(localBase(), name, (p) => emit('local:pull', { model: name, ...p }), pullAbort.signal); } finally { pullAbort = null; }
+    const st = await ollama.status(localBase());
+    const ai = store.settings.ai;
+    if (!ai.local.model || !st.models.some((m) => m.name === ai.local.model)) store.updateSettings({ ai: { local: { model: name } } });
+    return st;
+  });
+  handle('local:cancelPull', () => { if (pullAbort) pullAbort.abort(); return true; });
+  handle('local:browse', async () => {
+    const r = await dialog.showOpenDialog(win, { title: 'Wskaż program Ollama', properties: ['openFile'] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    store.updateSettings({ ai: { paths: { local: r.filePaths[0] } } });
+    return ollama.status(localBase(), r.filePaths[0]);
+  });
+  handle('local:recommended', () => ollama.RECOMMENDED);
 
   handle('file:save', async ({ name, text, base64, filters }) => {
     const r = await dialog.showSaveDialog(win, { title: 'Zapisz plik', defaultPath: path.join(app.getPath('documents'), name), filters: filters || [] });
@@ -194,10 +295,11 @@ app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(
 app.whenReady().then(() => {
   store = new Store(dataDir);
   nativeTheme.themeSource = store.settings.ui.theme || 'system';
-  account = new ClaudeAccount({ getSettings: () => store.settings, emit });
+  cliTools.refreshPath();
+  accounts = new Accounts({ getSettings: () => store.settings, emit, onConnected: (id) => setConnected(id, true), onDisconnected: (id) => setConnected(id, false), onPlan: setDetectedPlan });
   registerIpc();
   createWindow();
 });
 
-app.on('before-quit', () => { if (account) account.cancelLogin(); });
+app.on('before-quit', () => { if (accounts) accounts.cancelAll(); if (pullAbort) pullAbort.abort(); cliTools.killAll(); });
 app.on('window-all-closed', () => app.quit());

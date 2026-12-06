@@ -429,7 +429,7 @@
   ];
 
   const AUTO_SOURCES = [
-    { id: 'geneteka', name: 'Geneteka', short: 'Geneteka', host: 'geneteka.genealodzy.pl', interval: 3000, color: 'var(--accent)', desc: 'Indeks PTG: dziesiątki milionów urodzeń, ślubów i zgonów z parafii i USC w całej Polsce i na dawnych Kresach.', types: ['B', 'M', 'D'] },
+    { id: 'geneteka', name: 'Geneteka', short: 'Geneteka', host: 'geneteka.genealodzy.pl', interval: 3000, color: '#0a84ff', desc: 'Indeks PTG: dziesiątki milionów urodzeń, ślubów i zgonów z parafii i USC w całej Polsce i na dawnych Kresach.', types: ['B', 'M', 'D'] },
     { id: 'poznan', name: 'Poznań Project', short: 'Poznań', host: 'poznan-project.psnc.pl', interval: 4000, color: 'var(--purple)', desc: 'Śluby z lat 1800–1899 z Wielkopolski i Kujaw, z wiekiem i rodzicami nowożeńców.', types: ['M'], years: [P_FIRST, P_LAST] },
     { id: 'basia', name: 'BaSIA', short: 'BaSIA', host: 'www.basia.famula.pl', interval: 10000, color: 'var(--green)', desc: 'Indeks WTG „Gniazdo” połączony ze skanami w Szukaj w Archiwach – głównie Wielkopolska.', types: ['B', 'M', 'D'] }
   ];

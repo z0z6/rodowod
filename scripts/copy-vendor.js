@@ -11,7 +11,13 @@ const out = path.join(root, 'src', 'renderer', 'vendor');
 const files = [
   [nm('@capacitor', 'core', 'dist', 'capacitor.js'), 'capacitor/capacitor.js'],
   [nm('@fontsource-variable', 'inter', 'files', 'inter-latin-ext-wght-normal.woff2'), 'fonts/inter-latin-ext.woff2'],
-  [nm('@fontsource-variable', 'inter', 'files', 'inter-latin-wght-normal.woff2'), 'fonts/inter-latin.woff2']
+  [nm('@fontsource-variable', 'inter', 'files', 'inter-latin-wght-normal.woff2'), 'fonts/inter-latin.woff2'],
+  [nm('@fontsource-variable', 'geist', 'files', 'geist-latin-ext-wght-normal.woff2'), 'fonts/geist-latin-ext.woff2'],
+  [nm('@fontsource-variable', 'geist', 'files', 'geist-latin-wght-normal.woff2'), 'fonts/geist-latin.woff2'],
+  [nm('@fontsource-variable', 'doto', 'files', 'doto-latin-ext-wght-normal.woff2'), 'fonts/doto-latin-ext.woff2'],
+  [nm('@fontsource-variable', 'doto', 'files', 'doto-latin-wght-normal.woff2'), 'fonts/doto-latin.woff2'],
+  [nm('@fontsource', 'space-mono', 'files', 'space-mono-latin-ext-400-normal.woff2'), 'fonts/space-mono-latin-ext.woff2'],
+  [nm('@fontsource', 'space-mono', 'files', 'space-mono-latin-400-normal.woff2'), 'fonts/space-mono-latin.woff2']
 ];
 
 let copied = 0;

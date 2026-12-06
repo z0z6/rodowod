@@ -13,15 +13,15 @@
   const BROWSER = plugin('Browser');
   const DATA = 'DATA';
   const FILE = 'rodowod-dane.json';
-  const VERSION = '1.0.0';
+  const VERSION = '1.1.0';
   const HOSTS = window.Rodowod.sources.HOSTS;
 
   const DEFAULT_SETTINGS = {
-    ai: { provider: 'api', model: 'sonnet', apiModel: 'claude-sonnet-5-5', claudePath: '', useWebSearch: true },
+    ai: { provider: 'api', model: 'sonnet', apiModel: 'claude-sonnet-5-5', claudePath: '', useWebSearch: true, connected: {}, tasks: { assistant: 'auto', variants: 'auto', research: 'auto', scan: 'auto' }, local: { url: '', model: '', visionModel: '' }, bench: {} },
     search: { regions: [], types: ['B', 'M', 'D'], sources: { geneteka: true, poznan: true, basia: true }, maxPages: 2, poznanThreshold: 80, basiaSimilarity: 90, exact: false, autoVariants: true },
-    ui: { theme: 'system' }
+    ui: { theme: 'system', skin: 'classic' }
   };
-  const DEFAULT_DATA = { version: 1, settings: DEFAULT_SETTINGS, persons: {}, rootId: null, history: [], saved: {}, transcripts: [] };
+  const DEFAULT_DATA = { version: 1, settings: DEFAULT_SETTINGS, persons: {}, rootId: null, history: [], saved: {}, transcripts: [], assistant: null };
 
   function deepMerge(base, extra) {
     if (Array.isArray(base)) return Array.isArray(extra) ? extra : base;
@@ -95,7 +95,7 @@
     return { path: name };
   }
 
-  const unsupported = async () => { throw new Error('Na Androidzie połącz Claude kluczem API (Ustawienia → Claude).'); };
+  const unsupported = async () => { throw new Error('Na telefonie konta AI i modele lokalne nie działają – połącz Claude kluczem API (Ustawienia → AI).'); };
   window.api = {
     info: async () => ({ version: VERSION, platform: 'android', dataDir: 'pamięć aplikacji na urządzeniu', portable: false, today: new Date().toISOString(), mobile: true }),
     windowControl: async () => false,
@@ -110,20 +110,20 @@
       return data.settings;
     },
     getData: async () => { await load(); const { settings, ...rest } = data; return JSON.parse(JSON.stringify(rest)); },
-    setData: async (patch) => { await load(); for (const k of ['persons', 'rootId', 'history', 'saved', 'transcripts']) if (patch && k in patch) data[k] = patch[k]; await save(); return true; },
+    setData: async (patch) => { await load(); for (const k of ['persons', 'rootId', 'history', 'saved', 'transcripts', 'assistant']) if (patch && k in patch) data[k] = patch[k]; await save(); return true; },
     cacheGet: async (name) => { try { const r = await FS.readFile({ path: 'pamiec/' + name + '.json', directory: DATA, encoding: 'utf8' }); return JSON.parse(r.data); } catch (_) { return null; } },
     cacheSet: async (name, value) => { await FS.writeFile({ path: 'pamiec/' + name + '.json', directory: DATA, encoding: 'utf8', data: JSON.stringify(value), recursive: true }); return true; },
     http,
-    aiRun: async (req) => { await load(); return anthropic({ ...req, webSearch: !!req.webSearch && data.settings.ai.useWebSearch }); },
+    aiRun: async (req) => { await load(); const t0 = Date.now(); const r = await anthropic({ ...req, webSearch: !!req.webSearch && data.settings.ai.useWebSearch }); return { text: r.text, provider: 'Klucz API Claude', ms: Date.now() - t0 }; },
+    setAiMode: async () => { await load(); return data.settings; },
     setApiKey: async (k) => { if (k && k.trim()) await PREF.set({ key: 'anthropic_api_key', value: k.trim() }); else await PREF.remove({ key: 'anthropic_api_key' }); return !!(await getKey()); },
     testAi: async () => { await load(); const r = await anthropic({ system: 'Jesteś testem połączenia.', prompt: 'Odpowiedz dokładnie tekstem: {"ok":true}' }); return 'Połączenie działa: ' + r.text.trim().slice(0, 40); },
-    claudeStatus: async () => ({ installed: false, loggedIn: false, unsupported: true }),
-    claudeInstall: unsupported,
-    claudeLogin: unsupported,
-    claudeCode: async () => false,
-    claudeCancel: async () => true,
-    claudeLogout: async () => ({ installed: false, loggedIn: false, unsupported: true }),
-    browseClaude: async () => null,
+    accountStatus: async (id) => ({ id, installed: false, loggedIn: false, unsupported: true }),
+    accountInstall: unsupported, accountLogin: unsupported, accountCode: unsupported, accountCancel: async () => true,
+    accountLogout: async (id) => ({ id, installed: false, loggedIn: false, unsupported: true }), accountPlan: unsupported, accountBrowse: async () => null,
+    localStatus: async () => ({ installed: false, running: false, models: [], unsupported: true }),
+    localStart: unsupported, localInstall: unsupported, localPull: unsupported, localCancelPull: async () => true, localBrowse: async () => null,
+    localRecommended: async () => [],
     saveFile: async ({ name, text, base64 }) => writeShare(name, base64 != null ? base64 : text, base64 != null),
     showFile: async () => true,
     openExternal: async (u) => {

@@ -11,6 +11,8 @@ const S = require('../src/renderer/lib/sources');
 const SEARCH = require('../src/renderer/lib/search');
 const TREE = require('../src/renderer/lib/tree');
 const AI = require('../src/renderer/lib/ai-tasks');
+const ASSIST = require('../src/renderer/lib/assistant');
+const BENCH = require('../src/renderer/lib/benchmark');
 
 const fx = (n) => fs.readFileSync(path.join(__dirname, 'fixtures', n), 'utf8');
 let passed = 0, failed = 0;
@@ -256,6 +258,138 @@ test('Claude: odczyt odpowiedzi JSON i normalizacja', () => {
   assert.strictEqual(r.searches[0].query.yearFrom, 1820);
   assert.throws(() => AI.extractJson('brak'), /JSON/);
   assert(AI.variantsTask({ surname: 'Kowalski' }).prompt.includes('Kowalski'));
+});
+
+
+// ── asystent przodków ──
+test('asystent: podobieństwo imion i nazwisk', () => {
+  assert.strictEqual(ASSIST.surnameSim('Mazur', 'Mazurówna'), 0.85);
+  assert.strictEqual(ASSIST.surnameSim('Kubiak', 'Ewa z Kubiaków primo voto Grabowska') > 0, true);
+  assert.strictEqual(ASSIST.surnameSim('Kowalski', 'Nowak'), 0);
+  assert.strictEqual(ASSIST.surnameSim('Kowalczyk', 'Kowalski'), 0);
+  assert.strictEqual(ASSIST.surnameSim('Kowal', 'Kowalski'), 0);
+  assert.strictEqual(ASSIST.surnameSim('Kowalski', 'Kowalska'), 0.85);
+  assert.strictEqual(ASSIST.surnameSim('Nowak', 'Nowakówna'), 0.85);
+  assert(ASSIST.surnameSim('Kowalska', 'z Kowalskich') > 0);
+  assert(ASSIST.surnameSim('Woyciechowski', 'Wojciechowski') >= 0.7);
+  assert.strictEqual(ASSIST.givenSim('Wojciech', 'Adalbertus'), 0.9);
+  assert.strictEqual(ASSIST.givenSim('Józef', 'Józefa'), 0);
+  assert.strictEqual(ASSIST.givenSim('Jan', 'Jan Paweł'), 1);
+  assert.strictEqual(ASSIST.givenSim('Paweł', 'Jan Paweł'), 0.85);
+});
+test('asystent: punktacja odrzuca niemożliwe lata i złe imię', () => {
+  const r = S.poznan.parse(fx('pp_kowalski_jan_1850_1855.html')).rows[0];
+  const ok = ASSIST.scoreCandidate(r, { role: 'groom', given: 'Jan', surname: 'Kowalski', yearFrom: 1830, yearTo: 1852, places: ['Bądkowo'], spouse: { role: 'bride', given: 'Marianna', surname: 'Sobczak' } });
+  assert(ok.score >= 90, JSON.stringify(ok));
+  assert.strictEqual(ASSIST.scoreCandidate(r, { role: 'groom', given: 'Jan', surname: 'Kowalski', yearFrom: 1880, yearTo: 1890 }).score, 0);
+  assert.strictEqual(ASSIST.scoreCandidate(r, { role: 'groom', given: 'Piotr', surname: 'Kowalski' }).score, 0);
+  const wrongBride = ASSIST.scoreCandidate(r, { role: 'groom', given: 'Jan', surname: 'Kowalski', yearFrom: 1830, yearTo: 1852, spouse: { role: 'bride', given: 'Marianna', surname: 'Sadowska' } });
+  assert(wrongBride.score < ok.score - 20);
+});
+function mockHttp(req) {
+  const u = new URL(req.url);
+  if (u.hostname.startsWith('geneteka')) return { status: 200, text: fx({ B: 'gt_b_krakow_mariacki_kowalski_p1.json', S: 'gt_m_krakow_mariacki_kowalski.json', D: 'gt_d_krakow_mariacki_kowalski_exact.json' }[u.searchParams.get('bdm')]) };
+  if (u.hostname.startsWith('poznan')) return { status: 200, text: req.method === 'POST' ? fx('pp_kowalski_jan_1850_1855.html') : fx('pp_form_name_groups.html') };
+  return { status: 200, text: fx('basia_none.html') };
+}
+test('asystent: ślub rodziców → pewne dopasowanie przyjęte automatycznie, dziadkowie z aktu', async () => {
+  const P = {};
+  const child = TREE.person({ given: 'Józef', surname: 'Kowalski', sex: 'M', birth: { date: '1852', place: 'Bądkowo' } }); P[child.id] = child;
+  const f = TREE.person({ given: 'Jan', surname: 'Kowalski', sex: 'M' }); P[f.id] = f;
+  const m = TREE.person({ given: 'Marianna', surname: 'Sobczak', sex: 'F' }); P[m.id] = m;
+  child.fatherId = f.id; child.motherId = m.id;
+  const st = ASSIST.emptyState();
+  st.rootIds = [child.id];
+  st.done['birth:' + child.id] = { result: 'skip' }; // akt dziecka już mamy
+  st.settings.autoFromGen = 1;
+  st.regions = ['06mp'];
+  const a = new ASSIST.Assistant({ http: async (r) => mockHttp(r), ai: null, persons: P, state: st });
+  a.searcher.queue.scale = 0.0005;
+  await a.run();
+  const pr = st.proposals.find((x) => x.step === 'marriage');
+  assert(pr, 'brak propozycji ślubu: ' + JSON.stringify(st.log.slice(0, 5)));
+  assert.strictEqual(pr.status, 'accepted');
+  assert.strictEqual(pr.acceptedBy, 'auto');
+  assert.strictEqual(P[f.id].estBirth, 1822);
+  assert.strictEqual(P[m.id].estBirth, 1834);
+  assert.strictEqual(P[P[f.id].fatherId].given, 'Łukasz');
+  assert.strictEqual(P[P[f.id].motherId].surname, 'Wyżykowska');
+  assert.strictEqual(P[P[m.id].fatherId].given, 'Wojciech');
+  assert((P[f.id].spouses || []).some((s) => s.id === m.id && /1850/.test(s.date)));
+  // cofnięcie automatycznej decyzji usuwa dodanych przodków
+  a.reject(pr.id);
+  assert.strictEqual(P[f.id].fatherId, undefined === P[f.id].fatherId ? undefined : null);
+  assert(!Object.values(P).some((p) => p.given === 'Łukasz'));
+  assert(st.rejected[pr.choice]);
+});
+test('asystent: pokolenie pradziadków zawsze czeka na decyzję użytkownika', async () => {
+  const P = {};
+  const g = TREE.person({ given: 'Józef', surname: 'Kowalski', sex: 'M', birth: { date: '1852', place: 'Bądkowo' } }); P[g.id] = g;
+  const f = TREE.person({ given: 'Jan', surname: 'Kowalski', sex: 'M' }); P[f.id] = f;
+  const m = TREE.person({ given: 'Marianna', surname: 'Sobczak', sex: 'F' }); P[m.id] = m;
+  g.fatherId = f.id; g.motherId = m.id;
+  const st = ASSIST.emptyState();
+  st.rootIds = [g.id];
+  st.settings.autoFromGen = 2;
+  st.done['birth:' + g.id] = { result: 'skip' };
+  const a = new ASSIST.Assistant({ http: async (r) => mockHttp(r), ai: null, persons: P, state: st, searchSettings: { regions: ['06mp'] } });
+  a.searcher.queue.scale = 0.0005;
+  await a.run();
+  const pr = st.proposals.find((x) => x.step === 'marriage');
+  assert.strictEqual(pr.status, 'pending');
+  assert.strictEqual(st.status, 'waiting');
+  assert(!P[f.id].fatherId, 'oczekująca propozycja nie może zmieniać drzewa');
+  a.accept(pr.id);
+  assert.strictEqual(P[P[f.id].fatherId].given, 'Łukasz');
+});
+test('asystent: urodzenie po 1926 – informacja o USC zamiast szukania', async () => {
+  const P = {};
+  const g = TREE.person({ given: 'Anna', surname: 'Nowak', sex: 'F', birth: { date: '1931' } }); P[g.id] = g;
+  const st = ASSIST.emptyState(); st.rootIds = [g.id];
+  let calls = 0;
+  const a = new ASSIST.Assistant({ http: async () => { calls++; return { status: 200, text: '' }; }, persons: P, state: st });
+  await a.run();
+  assert.strictEqual(calls, 0);
+  assert(st.log.some((l) => /USC/.test(l.text)));
+  assert.strictEqual(st.status, 'finished');
+});
+test('asystent: niejednoznaczne → AI wybiera, wynik czeka na potwierdzenie', async () => {
+  const P = {};
+  const c = TREE.person({ given: 'Józef', surname: 'Kowalski', sex: 'M', birth: { date: '1852' } }); P[c.id] = c;
+  const f = TREE.person({ given: 'Jan', surname: 'Kowalski', sex: 'M' }); P[f.id] = f;
+  const m = TREE.person({ given: 'Marianna', surname: 'S', sex: 'F' }); P[m.id] = m; // za mało danych → niejednoznaczne
+  c.fatherId = f.id; c.motherId = m.id;
+  const st = ASSIST.emptyState(); st.rootIds = [c.id]; st.done['birth:' + c.id] = { result: 'skip' };
+  let asked = null;
+  const ai = async (task) => { asked = task; const id = /id=(poznan:[^ |]+)/.exec(task.prompt)[1]; return { text: JSON.stringify({ choice: id, confidence: 0.8, reason: 'test' }) }; };
+  const a = new ASSIST.Assistant({ http: async (r) => mockHttp(r), ai, persons: P, state: st, searchSettings: { regions: ['06mp'] } });
+  a.searcher.queue.scale = 0.0005;
+  await a.run();
+  const pr = st.proposals.find((x) => x.step === 'marriage');
+  assert(pr && asked, 'AI powinno zostać zapytane');
+  assert.strictEqual(pr.decidedBy, 'ai');
+  assert.strictEqual(pr.status, 'pending');
+});
+
+// ── Test trafności ──
+test('test trafności: idealny model ma 100%, zgadujący ma błędy groźne', async () => {
+  const perfect = async (task) => {
+    const c = BENCH.cases().find((x) => BENCH.taskFor(x).prompt === task.prompt);
+    if (c.kind === 'match') return { text: JSON.stringify({ choice: c.expect, confidence: 0.9 }), ms: 5 };
+    return { text: JSON.stringify({ surnames: c.surnames.map((v) => ({ value: v })), given: c.given.map((v) => ({ value: v })) }), ms: 5 };
+  };
+  const good = await BENCH.run(perfect);
+  assert.strictEqual(good.score, 1);
+  assert.strictEqual(good.dangerous, 0);
+  const guesser = async (task) => {
+    const m = /id=([^ |]+)/.exec(task.prompt);
+    return { text: JSON.stringify(m ? { choice: m[1], confidence: 0.9 } : { surnames: [], given: [] }), ms: 5 };
+  };
+  const bad = await BENCH.run(guesser);
+  assert(bad.dangerous >= 3 && bad.score < 0.7);
+  assert(!BENCH.verdict(bad, good).ok);
+  assert(BENCH.verdict(good, good).ok);
+  assert(BENCH.verdict({ score: 0.93, dangerous: 0, errors: 0 }, null).ok);
 });
 
 (async () => {

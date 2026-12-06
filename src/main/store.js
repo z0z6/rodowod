@@ -6,11 +6,26 @@ const path = require('path');
 
 const DEFAULT_SETTINGS = {
   ai: {
-    provider: 'claude-code', // 'claude-code' | 'api'
+    // 'none' | 'local' (Ollama) | 'codex' (ChatGPT) | 'gemini' (Google) | 'claude-code' (Claude) | 'api' (klucz API Claude)
+    provider: 'none',
+    order: ['claude-code', 'codex', 'gemini'], // kolejność kont przy przełączaniu po wyczerpaniu limitu
+    fallback: true,
+    connected: {},
+    consent: {},
+    paths: {},
+    plans: {},
+    detected: {},
+    paidModels: true,
     model: 'sonnet',
+    codexModel: '',
+    geminiModel: '',
     apiModel: 'claude-sonnet-5-5',
     claudePath: '',
-    useWebSearch: true
+    useWebSearch: true,
+    // zadanie → dostawca ('auto' = wybrany sposób pracy); skany mają osobny wybór, bo wymagają rozumienia obrazu
+    tasks: { assistant: 'auto', variants: 'auto', research: 'auto', scan: 'auto' },
+    local: { url: 'http://127.0.0.1:11434', model: '', visionModel: '' },
+    bench: {} // wyniki Testu trafności: klucz modelu → { score, refScore, secs, at }
   },
   search: {
     regions: [], // puste = wszystkie regiony Geneteki
@@ -22,7 +37,7 @@ const DEFAULT_SETTINGS = {
     exact: false,
     autoVariants: true
   },
-  ui: { theme: 'system' }
+  ui: { theme: 'system', skin: 'classic' }
 };
 
 const DEFAULT_DATA = {
@@ -32,7 +47,8 @@ const DEFAULT_DATA = {
   rootId: null,
   history: [],
   saved: {},
-  transcripts: []
+  transcripts: [],
+  assistant: null
 };
 
 function deepMerge(base, extra) {
@@ -93,14 +109,14 @@ class Store {
     return this.data.settings;
   }
 
-  // Dane użytkownika (bez ustawień): persons, rootId, history, saved, transcripts
+  // Dane użytkownika (bez ustawień): persons, rootId, history, saved, transcripts, assistant
   getData() {
     const { settings, ...rest } = this.data;
     return rest;
   }
 
   setData(patch) {
-    for (const k of ['persons', 'rootId', 'history', 'saved', 'transcripts']) if (patch && k in patch) this.data[k] = patch[k];
+    for (const k of ['persons', 'rootId', 'history', 'saved', 'transcripts', 'assistant']) if (patch && k in patch) this.data[k] = patch[k];
     this.save();
     return true;
   }

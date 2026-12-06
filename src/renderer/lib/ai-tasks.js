@@ -121,5 +121,38 @@ Zwróć WYŁĄCZNIE JSON w bloku \`\`\`json:
     };
   }
 
-  return { extractJson, variantsTask, parseVariants, transcribeTask, parseTranscription, researchTask, parseResearch };
+
+  // ── 4. Rozstrzygnięcie dopasowania (asystent przodków) ──
+  // target: czego szukamy (osoba, oczekiwane lata, rodzice, małżonek, parafie rodziny);
+  // candidates: wpisy z indeksów z punktacją kodu. Model wybiera jeden albo żaden.
+  function matchTask({ target, candidates }) {
+    const c = candidates.map((x, i) => `[${i + 1}] id=${x.id} | ${x.text} | punkty: ${x.score}`).join('\n');
+    return {
+      system: BASE + '\nRozstrzygasz, który wpis z indeksu dotyczy szukanej osoby. Lepiej nie wybrać nic niż wybrać źle: błędny przodek psuje całą gałąź drzewa.',
+      prompt: `Szukam: ${target.what}
+Osoba: ${target.person}
+${target.years ? 'Oczekiwane lata: ' + target.years : ''}
+${target.parents ? 'Znani rodzice: ' + target.parents : ''}
+${target.spouse ? 'Małżonek/małżonka: ' + target.spouse : ''}
+${target.places ? 'Parafie i miejscowości rodziny: ' + target.places : ''}
+${target.notes ? 'Uwagi: ' + target.notes : ''}
+
+Kandydaci z indeksów:
+${c}
+
+Zasady: imiona mogą być zapisane po łacinie, niemiecku lub rosyjsku (Adalbertus = Wojciech, Joannes = Jan); nazwisko kobiety w akcie może mieć formę -ska/-ski, -owa lub -ówna;
+wiek w aktach bywa zaniżony lub zawyżony o 1–3 lata; zgodność imion rodziców jest najmocniejszym dowodem; rodzina zwykle mieszka w tej samej lub sąsiedniej parafii.
+Jeśli dwóch kandydatów pasuje równie dobrze albo żaden nie pasuje – zwróć choice: null.
+Zwróć WYŁĄCZNIE JSON w bloku \`\`\`json: { "choice": "id wybranego wpisu albo null", "confidence": 0.0, "reason": "1–2 zdania" }`
+    };
+  }
+  function parseMatch(text, ids) {
+    const j = extractJson(text);
+    let choice = j.choice == null || j.choice === 'null' || j.choice === '' ? null : String(j.choice).trim();
+    if (choice && /^\[?\d+\]?$/.test(choice) && ids && !ids.includes(choice)) { const k = parseInt(choice.replace(/\D/g, ''), 10) - 1; choice = ids[k] || null; }
+    if (choice && ids && !ids.includes(choice)) choice = null;
+    return { choice, confidence: Math.max(0, Math.min(1, Number(j.confidence) || 0)), reason: str(j.reason, 400) };
+  }
+
+  return { matchTask, parseMatch, extractJson, variantsTask, parseVariants, transcribeTask, parseTranscription, researchTask, parseResearch };
 });
