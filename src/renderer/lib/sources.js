@@ -13,7 +13,7 @@
 })(typeof self !== 'undefined' ? self : this, function (T) {
   const { text, tidy, unescape, fold, urlencode } = T;
 
-  const TYPE_LABEL = { B: 'Urodzenie / chrzest', M: 'Ślub', D: 'Zgon / pochówek', O: 'Inny wpis' };
+  const TYPE_LABEL = { B: 'Urodzenie / chrzest', M: 'Ślub', D: 'Zgon / pochówek', W: 'Wpis wojskowy', O: 'Inny wpis' };
 
   // ═══════════════════════════════ GENETEKA ═══════════════════════════════
   const G_BASE = 'https://geneteka.genealodzy.pl/';
@@ -413,6 +413,104 @@
     return rec;
   }
 
+
+  // ═══════════════════════════ DES (Verein für Computergenealogie) ═══════════════════════════
+  // Wspólna wyszukiwarka projektów CompGen: niemieckie listy strat I wojny (ok. 9 mln wpisów, także Polacy
+  // z zaboru pruskiego), austro-węgierskie listy strat 1914–1919 (Galicja, Legiony), listy zaginionych,
+  // księgi adresowe, nagrobki i inne. robots.txt zabrania tylko /search/suggest/.
+  // Lista wyników: wiersze z linkiem /search/uuid/<uuid> (Nazwisko, Imię, Źródło, Dodano).
+  // Rekord: tabela „table table-striped” klucz → wartość, nagłówek h1, #entry-uuid, link do skanu strony listy.
+  const D_BASE = 'https://des.genealogy.net';
+  const MILITARY = /verlust|vermisst|krieg|milit|soldat|stammroll|regiment|gefallen|ehrenbuch|kriegsgr/i;
+  const DES_STATUS = { 'verw.': 'ranny', 'schw. verw.': 'ciężko ranny', 'l. verw.': 'lekko ranny', 'tot': 'poległ / zmarł', 'gef.': 'poległ', 'kriegsgef.': 'w niewoli', 'verm.': 'zaginiony', 'gest.': 'zmarł', 'zurück': 'powrócił', 'bisher verm.': 'dotąd zaginiony' };
+  const DES_KEYS = {
+    'Last name': 'Nazwisko', 'Nachname': 'Nazwisko', 'First name': 'Imię', 'Vorname': 'Imię', 'Page Number': 'Strona', 'Seitenzahl': 'Strona', 'Ausgabe': 'Wydanie listy',
+    'Datum': 'Data wydania', 'Ort': 'Miejscowość', 'Offizier/Mannschaft': 'Oficer / szeregowy', 'Charge': 'Stopień', 'Dienstgrad': 'Stopień',
+    'Truppenkörper': 'Jednostka', 'Reg. o.ä.': 'Jednostka', 'Unterabteilung': 'Pododdział', 'Land': 'Kraj (kraj koronny)', 'Bezirk': 'Powiat', 'Heimatort': 'Miejscowość rodzinna',
+    'Geburtsjahr': 'Rok urodzenia', 'Geburtsdatum': 'Data urodzenia', 'Status': 'Los', 'Ereignisdatum': 'Data zdarzenia', 'Ort des Ereignisses': 'Miejsce zdarzenia',
+    'Region des Ereignisses': 'Region zdarzenia', 'Land des Ereignisses': 'Kraj zdarzenia', 'Bemerkung': 'Uwagi', 'Beruf o. ä.': 'Zawód', 'Beruf': 'Zawód', 'Sterbedatum': 'Data śmierci'
+  };
+  const desStatus = (v) => { const k = T.tidy(v).toLowerCase(); return DES_STATUS[k] ? `${DES_STATUS[k]} (${v})` : v; };
+
+  function desRequest(q) {
+    const params = { search: 'Search', lastname: q.surname || '', firstname: q.given || '' };
+    const url = D_BASE + '/search/allProjects?' + urlencode(params);
+    return { source: 'des', method: 'GET', url, headers: { Referer: D_BASE + '/search/allProjects' }, publicUrl: url };
+  }
+
+  function parseDes(page) {
+    page = String(page);
+    const rows = [];
+    const seen = new Set();
+    for (const tr of page.split(/<tr[\s>]/i).slice(1)) {
+      const link = /href="((?:https:\/\/des\.genealogy\.net)?\/search\/(?:uuid|show)\/([0-9a-f-]{6,}))"/i.exec(tr);
+      if (!link) continue;
+      const id = link[2];
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const cells = [...tr.split(/<\/tr>/i)[0].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((m) => text(m[1]));
+      const vals = cells.filter((c) => c !== '');
+      // [Nazwisko, Imię, Źródło, Dodano] – miniatura bywa pustą komórką
+      const dateIdx = vals.findIndex((v) => /^\d{4}-\d{2}-\d{2}$/.test(v));
+      const core = dateIdx >= 0 ? vals.slice(0, dateIdx) : vals;
+      const project = core.length >= 3 ? core[core.length - 1] : core[2] || '';
+      const surname = core[0] || '';
+      const given = core.length >= 3 ? core.slice(1, -1).join(' ') : core[1] || '';
+      rows.push(desRow(id, surname, given, project, link[1]));
+    }
+    const count = /Es wurden\s+([\d.]+)\s+Eintr/i.exec(page) || /([\d.,]+)\s+(?:entries|Einträge|results)\s+(?:were\s+)?found/i.exec(page);
+    if (!rows.length && !/Es wurden\s+0\s+Eintr|keine\s+Eintr|no entries|0 Einträge|nichts gefunden|no results/i.test(page) && !/<form/i.test(page)) {
+      throw new Error('Odpowiedź DES nie zawiera listy wpisów – serwis mógł się zmienić.');
+    }
+    const total = count ? parseInt(count[1].replace(/[.,]/g, ''), 10) : rows.length;
+    return { total, rows, truncated: total > rows.length };
+  }
+
+  function desRow(id, surname, given, project, href) {
+    const url = /^https?:/.test(href) ? href : D_BASE + href;
+    const title = T.tidy(`${given} ${surname}`) || surname || '?';
+    return {
+      key: 'des:' + id, source: 'des', sourceId: id, type: MILITARY.test(project) ? 'W' : 'O',
+      title, given: T.tidy(given), surname: T.tidy(surname), year: null, parish: '', place: '',
+      project, notes: project ? [project] : [], links: [{ label: 'Wpis w DES', url }], publicUrl: url,
+      persons: [{ role: 'person', name: title, given: T.tidy(given), surname: T.tidy(surname) }], details: null
+    };
+  }
+
+  function desDetailRequest(rec) { return { source: 'des', method: 'GET', url: rec.publicUrl, headers: { Referer: D_BASE + '/search/allProjects' } }; }
+
+  // Szczegóły rekordu → pola po polsku + link do skanu strony listy; uzupełnia rekord w miejscu.
+  function parseDesDetail(page, rec) {
+    page = String(page);
+    const tbl = /<table[^>]*class="[^"]*table-striped[^"]*"[^>]*>([\s\S]*?)<\/table>/i.exec(page);
+    if (!tbl) throw new Error('Strona wpisu DES ma nieoczekiwany układ.');
+    const fields = [];
+    for (const tr of tbl[1].split(/<tr[\s>]/i).slice(1)) {
+      const cells = [...tr.matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/gi)].map((m) => text(m[1]));
+      if (cells.length < 2) continue;
+      const key = cells[0], value = cells[1].replace(/\s*-\s*$/, '');
+      if (!key || !value) continue;
+      fields.push({ key, label: DES_KEYS[key] || key, value: key === 'Status' ? desStatus(value) : value });
+    }
+    const h1 = /<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(page);
+    const scan = /href="(https:\/\/files\.genealogy\.net\/[^"]+\.(?:jpe?g|png|gif|tif?f|pdf))"/i.exec(page);
+    const out = rec || {};
+    out.details = fields;
+    if (h1) out.heading = text(h1[1]);
+    const get = (k) => (fields.find((f) => f.key === k) || {}).value || '';
+    const by = parseInt(get('Geburtsjahr') || (get('Geburtsdatum').match(/\d{4}/) || [])[0], 10);
+    const dateIss = get('Datum');
+    out.year = by || (dateIss.match(/\d{4}/) ? +dateIss.match(/\d{4}/)[0] : out.year);
+    out.birthYear = by || null;
+    out.place = [get('Heimatort') || get('Ort'), get('Bezirk'), get('Land')].filter(Boolean).join(', ');
+    out.parish = '';
+    out.unit = get('Truppenkörper') || get('Reg. o.ä.');
+    out.status = get('Status') ? desStatus(get('Status')) : '';
+    out.notes = [out.project, out.unit && 'Jednostka: ' + out.unit, out.status && 'Los: ' + out.status, by && 'Rok urodzenia: ' + by, out.place && 'Pochodzenie: ' + out.place, dateIss && 'Lista z ' + dateIss].filter(Boolean);
+    if (scan && !(out.links || []).some((l) => l.url === scan[1])) (out.links = out.links || []).unshift({ label: 'Skan strony listy (DES)', url: scan[1] });
+    return out;
+  }
+
   // ═══════════════════════ ŹRÓDŁA OTWIERANE W PRZEGLĄDARCE ═══════════════════════
   // Te serwisy chronią się przed automatami albo nie mają interfejsu zapytań –
   // aplikacja otwiera właściwą stronę (z nazwiskiem, gdzie to możliwe).
@@ -425,13 +523,25 @@
     { id: 'sejm-wielki', name: 'Sejm-Wielki.pl', desc: 'Genealogia rodzin szlacheckich i ziemiańskich – indeks nazwisk.', url: (q) => 'https://www.sejm-wielki.pl/s/i.php?l=' + encodeURIComponent((q.surname || 'A').charAt(0).toUpperCase()) },
     { id: 'genbaza', name: 'GenBaza', desc: 'Skany ksiąg (archiwa państwowe i kościelne), udostępniane po zalogowaniu.', url: () => 'https://metryki.genbaza.pl/' },
     { id: 'basia-web', name: 'BaSIA (mapa)', desc: 'Wyszukiwarka BaSIA z mapą wpisów – Wielkopolska.', url: () => B_BASE + '/pl/' },
-    { id: 'poznan-web', name: 'Poznań Project (strona)', desc: 'Śluby 1800–1899 z Wielkopolski – z wyszukiwaniem po parafii i promieniu.', url: () => P_BASE }
+    { id: 'poznan-web', name: 'Poznań Project (strona)', desc: 'Śluby 1800–1899 z Wielkopolski – z wyszukiwaniem po parafii i promieniu.', url: () => P_BASE },
+    // ── archiwa i bazy wojskowe (bez publicznego interfejsu zapytań – otwierane w przeglądarce) ──
+    { id: 'des-web', group: 'military', name: 'DES – listy strat (strona)', desc: 'Ta sama baza co w wynikach, z pełnymi filtrami: pułk, miejscowość, rok urodzenia.', url: (q) => desRequest(q).publicUrl },
+    { id: 'straty', group: 'military', name: 'straty.pl (IPN)', desc: 'Ponad 5 mln ofiar i represjonowanych 1939–1945: polegli żołnierze, jeńcy, robotnicy przymusowi, więźniowie obozów.', url: () => 'https://straty.pl/' },
+    { id: 'indeks-repr', group: 'military', name: 'Indeks Represjonowanych', desc: 'Obywatele II RP represjonowani przez ZSRS – w tym jeńcy wojenni 1939, żołnierze armii Andersa i ich rodziny.', url: (q) => 'https://www.indeksrepresjonowanych.pl/wyniki?' + urlencode({ 'search[last_name]': q.surname || '', 'search[name]': q.given || '', 'search[limit]': '100', 'search[start]': '1' }) },
+    { id: 'gwar', group: 'military', name: 'Pamięci bohaterów Wielkiej Wojny', desc: 'Rosyjskie listy strat i karty żołnierzy 1914–1918 – Polacy z Królestwa Polskiego w armii carskiej (strona po rosyjsku).', url: () => 'https://gwar.mil.ru/' },
+    { id: 'volksbund', group: 'military', name: 'Volksbund – groby wojenne', desc: 'Polegli w armii niemieckiej w obu wojnach (także Ślązacy, Pomorzanie, Wielkopolanie) z miejscem pochówku.', url: () => 'https://www.volksbund.de/erinnern-gedenken/graebersuche-online' },
+    { id: 'cwgc', group: 'military', name: 'CWGC – groby wojenne Wspólnoty', desc: 'Polegli w siłach brytyjskich i sojuszniczych – przydatne przy żołnierzach Polskich Sił Zbrojnych na Zachodzie.', url: () => 'https://www.cwgc.org/find-records/find-war-dead/' },
+    { id: 'powstancy', group: 'military', name: 'Powstańcze biogramy (1944)', desc: 'Uczestnicy Powstania Warszawskiego – Muzeum Powstania Warszawskiego.', url: () => 'https://www.1944.pl/powstancze-biogramy.html' },
+    { id: 'krzystek', group: 'military', name: 'Lista Krzystka', desc: 'Personel Polskich Sił Powietrznych w Wielkiej Brytanii 1940–1947.', url: () => 'https://listakrzystka.pl/' },
+    { id: 'kresy-siberia', group: 'military', name: 'Kresy-Siberia – 2. Korpus', desc: 'Indeks ok. 32 tys. żołnierzy armii Andersa i deportowanych (brak wpisu niczego nie przesądza).', url: () => 'https://kresy-siberia.org/' },
+    { id: 'caw', group: 'military', name: 'Centralne Archiwum Wojskowe', desc: 'Akta personalne i ewidencyjne żołnierzy WP od 1918 r. Brak wyszukiwarki imiennej – kwerendę zamawia się pisemnie.', url: () => 'https://wbh.wp.mil.pl/' }
   ];
 
   const AUTO_SOURCES = [
     { id: 'geneteka', name: 'Geneteka', short: 'Geneteka', host: 'geneteka.genealodzy.pl', interval: 3000, color: '#0a84ff', desc: 'Indeks PTG: dziesiątki milionów urodzeń, ślubów i zgonów z parafii i USC w całej Polsce i na dawnych Kresach.', types: ['B', 'M', 'D'] },
     { id: 'poznan', name: 'Poznań Project', short: 'Poznań', host: 'poznan-project.psnc.pl', interval: 4000, color: 'var(--purple)', desc: 'Śluby z lat 1800–1899 z Wielkopolski i Kujaw, z wiekiem i rodzicami nowożeńców.', types: ['M'], years: [P_FIRST, P_LAST] },
-    { id: 'basia', name: 'BaSIA', short: 'BaSIA', host: 'www.basia.famula.pl', interval: 10000, color: 'var(--green)', desc: 'Indeks WTG „Gniazdo” połączony ze skanami w Szukaj w Archiwach – głównie Wielkopolska.', types: ['B', 'M', 'D'] }
+    { id: 'basia', name: 'BaSIA', short: 'BaSIA', host: 'www.basia.famula.pl', interval: 10000, color: 'var(--green)', desc: 'Indeks WTG „Gniazdo” połączony ze skanami w Szukaj w Archiwach – głównie Wielkopolska.', types: ['B', 'M', 'D'] },
+    { id: 'des', name: 'Listy strat I wojny (DES)', short: 'DES', host: 'des.genealogy.net', interval: 3000, color: '#8e6c4a', desc: 'Niemieckie i austro-węgierskie listy strat 1914–1919 (zabór pruski, Galicja, Legiony) ze skanami stron, a także inne projekty CompGen: listy zaginionych, księgi adresowe, nagrobki.', types: ['W', 'O'] }
   ];
   const HOSTS = AUTO_SOURCES.map((s) => s.host);
 
@@ -439,6 +549,7 @@
     TYPE_LABEL, REGIONS, REGION_NAME, AUTO_SOURCES, LINK_SOURCES, HOSTS,
     geneteka: { BASE: G_BASE, COVERAGE_URL: G_BASE + 'rejestry.php?lang=pol', PAGE: G_PAGE, query: genetekaQuery, request: genetekaRequest, publicUrl: genetekaPublicUrl, parse: parseGeneteka, parseCoverage, yearSpans, covers },
     poznan: { BASE: P_BASE, FIRST: P_FIRST, LAST: P_LAST, ARCHIVES: P_ARCHIVES, nameGroups: poznanNameGroups, pickGroup: poznanPickGroup, request: poznanRequest, parse: parsePoznan },
-    basia: { BASE: B_BASE, request: basiaRequest, parse: parseBasia }
+    basia: { BASE: B_BASE, request: basiaRequest, parse: parseBasia },
+    des: { BASE: D_BASE, request: desRequest, parse: parseDes, detailRequest: desDetailRequest, parseDetail: parseDesDetail, KEYS: DES_KEYS }
   };
 });

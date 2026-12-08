@@ -1,7 +1,7 @@
 # Rodowód
 
 Aplikacja do poszukiwania przodków w polskich bazach genealogicznych – Windows, Linux i Android.
-Jednym wyszukiwaniem przeszukuje kilka indeksów naraz, łączy wyniki, pomaga budować drzewo rodzinne
+Jednym wyszukiwaniem przeszukuje kilka indeksów naraz (metryki i listy strat I wojny), łączy wyniki, pomaga budować drzewo rodzinne
 i (opcjonalnie) korzysta z Twojego konta Claude.
 
 ## Co potrafi
@@ -9,7 +9,13 @@ i (opcjonalnie) korzysta z Twojego konta Claude.
 - **Wyszukiwanie we wszystkich bazach naraz** – urodzenia/chrzty, śluby i zgony:
   - **Geneteka** (PTG) – cała Polska i dawne Kresy, wybrane regiony albo jedna księga,
   - **Poznań Project** – śluby 1800–1899 z Wielkopolski i Kujaw (z wiekiem i rodzicami),
-  - **BaSIA** (WTG „Gniazdo”) – wpisy połączone ze skanami w Szukaj w Archiwach.
+  - **BaSIA** (WTG „Gniazdo”) – wpisy połączone ze skanami w Szukaj w Archiwach,
+  - **DES** (Verein für Computergenealogie) – niemieckie i austro-węgierskie **listy strat I wojny światowej 1914–1919**
+    (Polacy z zaboru pruskiego, Galicja, Legiony) ze skanem strony listy, a także listy zaginionych, księgi adresowe i nagrobki.
+    Szczegóły wpisu (jednostka, miejscowość rodzinna, rok urodzenia, los) wczytują się po kliknięciu.
+- **Archiwa i bazy wojskowe** otwierane w przeglądarce: straty.pl (IPN), Indeks Represjonowanych (z nazwiskiem),
+  Pamięci bohaterów Wielkiej Wojny (armia carska), Volksbund, CWGC, Powstańcze biogramy, Lista Krzystka, Kresy-Siberia,
+  Centralne Archiwum Wojskowe (bez wyszukiwarki imiennej – kwerenda pisemna).
 - **Warianty pisowni** – formy -ski/-ska, -owa/-ówna, dawna i niemiecka pisownia, imiona po łacinie,
   niemiecku i rosyjsku (offline), a na życzenie dodatkowe warianty od Claude.
 - **Kolejne kroki jednym kliknięciem** – „Szukaj ślubu rodziców” z aktu urodzenia, „Szukaj dzieci tej pary”,
@@ -98,7 +104,8 @@ npm test         # testy logiki (parsery na prawdziwych odpowiedziach serwisów)
 - `src/main/` – Electron: okno, zapytania HTTP tylko do dozwolonych serwisów, konta AI i Ollama (`accounts.js`, `ai/` – wspólne ze Skrybą), zapis plików.
 - `src/renderer/lib/assistant.js` – silnik asystenta (punktacja, decyzje, cofanie), `lib/benchmark.js` – Test trafności.
 - `src/renderer/platform-android.js` – ten sam `window.api` na Androidzie (Capacitor: natywne HTTP, pliki, klucz API).
-- Próbki odpowiedzi w `test/fixtures` pochodzą z projektu [polish-archives-mcp](https://github.com/ianderso/polish-archives-mcp) (MIT),
+- Próbki DES (`test/fixtures/des_*_reconstructed.html`) są odtworzone z opisu układu stron (wikitree-sourcer, MIT) – nie pobrane.
+- Pozostałe próbki odpowiedzi w `test/fixtures` pochodzą z projektu [polish-archives-mcp](https://github.com/ianderso/polish-archives-mcp) (MIT),
   którego notatki o interfejsach serwisów posłużyły do napisania parserów.
 - Tryb testowy bez sieci: `RODOWOD_MOCK=test/fixtures npm start`.
 

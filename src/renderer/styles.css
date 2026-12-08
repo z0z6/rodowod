@@ -606,3 +606,4 @@ body.mobile .sidebar { overflow-x: auto; justify-content: flex-start; scrollbar-
 body.mobile .sidebar::-webkit-scrollbar { display: none; }
 body.mobile .nav-item { flex: 0 0 auto; min-width: 74px; }
 @media (max-width: 760px) { .finish-card { flex-wrap: wrap; } .finish-card .btn { width: 100%; justify-content: center; } }
+.rec-ic.t-W { background: linear-gradient(135deg, #b89b72, #7a5c3a); }

@@ -38,7 +38,7 @@
     return {
       key: rec.key, source: rec.source, type: rec.type, year: rec.year || null, date: rec.date || '', entry: rec.entry || '',
       parish: rec.parish || '', place: rec.place || '', title: rec.title || '', custodian: rec.custodian || '',
-      notes: (rec.notes || []).slice(0, 8), links: (rec.links || []).slice(0, 4), publicUrl: rec.publicUrl || '', addedAt: new Date().toISOString()
+      notes: (rec.notes || []).slice(0, 8), links: (rec.links || []).slice(0, 4), details: rec.details ? rec.details.slice(0, 20) : undefined, publicUrl: rec.publicUrl || '', addedAt: new Date().toISOString()
     };
   }
 
@@ -53,6 +53,8 @@
     out.sex = role === 'bride' || role === 'mother' ? 'F' : role === 'groom' || role === 'father' ? 'M' : guessSex(out.given);
     if (role === 'child') out.birth = { date: when, place };
     if (role === 'deceased') out.death = { date: when, place };
+    if (rec.source === 'des' && rec.birthYear) out.birth = { date: String(rec.birthYear), place: rec.place || '' };
+    if (rec.source === 'des' && rec.status && /poległ|zmarł/.test(rec.status)) out.notes = `Wg listy strat: ${rec.status}${rec.unit ? ', ' + rec.unit : ''}.`;
     if (role === 'groom' || role === 'bride') {
       const age = parseInt(p.age, 10);
       if (age && rec.year) out.birth = { date: `ok. ${rec.year - age}`, place: '' };
@@ -193,7 +195,7 @@
       }
       if (p.notes) clean(p.notes).match(/.{1,200}/g).forEach((chunk, i) => L.push(`${i ? '2 CONC' : '1 NOTE'} ${chunk}`));
       for (const s of p.sources || []) {
-        L.push(`1 SOUR ${clean(['Geneteka', 'Poznań Project', 'BaSIA'][['geneteka', 'poznan', 'basia'].indexOf(s.source)] || s.source)}: ${clean(s.title)}`);
+        L.push(`1 SOUR ${clean(['Geneteka', 'Poznań Project', 'BaSIA', 'DES (CompGen)'][['geneteka', 'poznan', 'basia', 'des'].indexOf(s.source)] || s.source)}: ${clean(s.title)}`);
         const page = [s.parish, s.year, s.entry ? 'akt ' + s.entry : ''].filter(Boolean).join(', ');
         if (page) L.push(`2 PAGE ${clean(page)}`);
         const url = (s.links && s.links[0] && s.links[0].url) || s.publicUrl;

@@ -159,6 +159,7 @@ function mockResponse(req) {
     if (u.searchParams.get('w') && !['06mp', '15wp'].includes(u.searchParams.get('w'))) f = 'gt_b_krakow_mariacki_none.json';
   } else if (u.hostname.startsWith('poznan')) f = req.method === 'POST' ? 'pp_kowalski_jan_1850_1855.html' : 'pp_form_name_groups.html';
   else if (u.hostname.includes('basia')) f = 'basia_jan_kowalski_usc_births_1880_1885.html';
+  else if (u.hostname.startsWith('des.')) f = u.pathname.includes('/uuid/') ? 'des_detail_reconstructed.html' : 'des_list_reconstructed.html';
   return new Promise((r) => setTimeout(() => r({ status: 200, text: fs.readFileSync(path.join(dir, f), 'utf8') }), 300));
 }
 

@@ -30,7 +30,7 @@ const DEFAULT_SETTINGS = {
   search: {
     regions: [], // puste = wszystkie regiony Geneteki
     types: ['B', 'M', 'D'],
-    sources: { geneteka: true, poznan: true, basia: true },
+    sources: { geneteka: true, poznan: true, basia: true, des: true },
     maxPages: 2,
     poznanThreshold: 80,
     basiaSimilarity: 90,

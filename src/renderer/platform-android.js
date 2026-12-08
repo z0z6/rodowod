@@ -13,12 +13,12 @@
   const BROWSER = plugin('Browser');
   const DATA = 'DATA';
   const FILE = 'rodowod-dane.json';
-  const VERSION = '1.1.0';
+  const VERSION = '1.2.0';
   const HOSTS = window.Rodowod.sources.HOSTS;
 
   const DEFAULT_SETTINGS = {
     ai: { provider: 'api', model: 'sonnet', apiModel: 'claude-sonnet-5-5', claudePath: '', useWebSearch: true, connected: {}, tasks: { assistant: 'auto', variants: 'auto', research: 'auto', scan: 'auto' }, local: { url: '', model: '', visionModel: '' }, bench: {} },
-    search: { regions: [], types: ['B', 'M', 'D'], sources: { geneteka: true, poznan: true, basia: true }, maxPages: 2, poznanThreshold: 80, basiaSimilarity: 90, exact: false, autoVariants: true },
+    search: { regions: [], types: ['B', 'M', 'D'], sources: { geneteka: true, poznan: true, basia: true, des: true }, maxPages: 2, poznanThreshold: 80, basiaSimilarity: 90, exact: false, autoVariants: true },
     ui: { theme: 'system', skin: 'classic' }
   };
   const DEFAULT_DATA = { version: 1, settings: DEFAULT_SETTINGS, persons: {}, rootId: null, history: [], saved: {}, transcripts: [], assistant: null };

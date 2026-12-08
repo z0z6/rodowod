@@ -4,10 +4,10 @@ const { h, iconEl, toast, sheet, toggle, segmented, select, spinner, group, row,
 const { text: TX, sources: SRC, variants: VAR, search: SEARCH, tree: TREE, ai: AI, assistant: ASSIST, benchmark: BENCH } = Rodowod;
 // window.api – most z procesem głównym (preload.js) albo z Androidem (platform-android.js)
 
-const TYPE_ICON = { B: 'baby', M: 'rings', D: 'cross', O: 'doc' };
-const TYPE_SHORT = { B: 'Urodzenie', M: 'Ślub', D: 'Zgon', O: 'Inny' };
-const SOURCE_NAME = { geneteka: 'Geneteka', poznan: 'Poznań Project', basia: 'BaSIA' };
-const SOURCE_CHIP = { geneteka: 'blue', poznan: 'purple', basia: 'green' };
+const TYPE_ICON = { B: 'baby', M: 'rings', D: 'cross', W: 'shield', O: 'doc' };
+const TYPE_SHORT = { B: 'Urodzenie', M: 'Ślub', D: 'Zgon', W: 'Wojsko', O: 'Inne' };
+const SOURCE_NAME = { geneteka: 'Geneteka', poznan: 'Poznań Project', basia: 'BaSIA', des: 'DES' };
+const SOURCE_CHIP = { geneteka: 'blue', poznan: 'purple', basia: 'green', des: 'orange' };
 
 const state = {
   info: null,
@@ -428,7 +428,7 @@ function resultsPanel() {
   const list = filteredResults();
   const bySource = {};
   for (const t of R.tasks) { const b = (bySource[t.source] = bySource[t.source] || { done: 0, total: 0, found: 0, errors: [], warns: [], running: false }); b.total++; if (!['pending', 'running'].includes(t.status)) b.done++; if (t.status === 'running') b.running = true; b.found += t.found; if (t.status === 'error') b.errors.push(t); if (t.status === 'warn' || t.message) b.warns.push(t); }
-  const counts = { B: 0, M: 0, D: 0, O: 0 };
+  const counts = { B: 0, M: 0, D: 0, W: 0, O: 0 };
   for (const r of R.results) counts[r.type] = (counts[r.type] || 0) + 1;
 
   return h('div', null,
@@ -456,12 +456,13 @@ function resultsPanel() {
     R.results.length ? h('div', { class: 'card results-card' },
       h('div', { class: 'filterbar' },
         h('input', { class: 'input', placeholder: 'Filtruj: imię, rodzic, parafia…', value: state.filter.text, style: { flex: 1, minWidth: '160px' }, oninput: (e) => { state.filter.text = e.target.value; clearTimeout(window._ft); window._ft = setTimeout(() => { const b = document.getElementById('rows-box'); if (b) b.replaceChildren(rowsTable(filteredResults())); }, 200); } }),
-        segmented([{ value: 'all', label: `Wszystkie ${R.results.length}` }, ...['B', 'M', 'D'].filter((t) => counts[t]).map((t) => ({ value: t, label: `${TYPE_SHORT[t]} ${counts[t]}` }))], state.filter.type, (v) => { state.filter.type = v; renderResults(); }),
+        segmented([{ value: 'all', label: `Wszystkie ${R.results.length}` }, ...['B', 'M', 'D', 'W', 'O'].filter((t) => counts[t]).map((t) => ({ value: t, label: `${TYPE_SHORT[t]} ${counts[t]}` }))], state.filter.type, (v) => { state.filter.type = v; renderResults(); }),
         select([{ value: 'all', label: 'Wszystkie bazy' }, ...Object.keys(SOURCE_NAME).filter((k) => R.results.some((r) => r.source === k)).map((k) => ({ value: k, label: SOURCE_NAME[k] }))], state.filter.source, (v) => { state.filter.source = v; renderResults(); }),
         select([{ value: 'score', label: 'Najtrafniejsze' }, { value: 'year', label: 'Wg roku' }, { value: 'place', label: 'Wg parafii' }], state.filter.sort, (v) => { state.filter.sort = v; renderResults(); }),
         h('button', { class: 'btn', title: 'Eksport do CSV (Excel)', onclick: () => exportCsv(list) }, iconEl('download', 14), 'CSV')),
       h('div', { id: 'rows-box' }, rowsTable(list))) : (R.done ? h('div', { class: 'card card-pad empty' }, iconEl('search', 28), h('p', { style: { marginTop: '8px' } }, 'Nic nie znaleziono w zindeksowanych księgach.'), h('p', { class: 'muted small' }, 'Spróbuj bez imienia, z szerszym zakresem lat albo z wariantami nazwiska. Sprawdź też, czy parafia jest zindeksowana (Bazy i zasięg).')) : null),
-    R.done || R.results.length ? linkSourcesCard(R.query) : null);
+    R.done || R.results.length ? linkSourcesCard(R.query) : null,
+    R.done || R.results.length ? linkSourcesCard(R.query, 'military') : null);
 }
 
 function rowsTable(list) {
@@ -488,10 +489,13 @@ function recRow(r) {
       h('button', { class: 'icon-btn' + (saved ? ' on' : ''), title: saved ? 'Usuń z zapisanych' : 'Zapisz', onclick: (e) => { e.stopPropagation(); toggleSaved(r); e.currentTarget.classList.toggle('on', !!state.data.saved[r.key]); renderSidebar(); }, html: icon('bookmark', 15) })));
 }
 
-function linkSourcesCard(q) {
+function linkSourcesCard(q, group) {
+  const list = SRC.LINK_SOURCES.filter((s) => (group === 'military' ? s.group === 'military' : !s.group));
   return h('div', { class: 'card card-pad', style: { marginTop: '16px' } },
-    h('div', { class: 'card-title' }, iconEl('link', 16), 'Szukaj dalej w innych serwisach', h('span', { class: 'muted small', style: { fontWeight: 400 } }, ' – otworzą się w przeglądarce')),
-    h('div', { class: 'link-grid' }, SRC.LINK_SOURCES.map((s) => h('button', { class: 'link-src', onclick: () => api.openExternal(s.url(q)) },
+    group === 'military'
+      ? h('div', { class: 'card-title' }, iconEl('shield', 16), 'Archiwa i bazy wojskowe', h('span', { class: 'muted small', style: { fontWeight: 400 } }, ' – II wojna, Wielka Wojna, Polskie Siły Zbrojne'))
+      : h('div', { class: 'card-title' }, iconEl('link', 16), 'Szukaj dalej w innych serwisach', h('span', { class: 'muted small', style: { fontWeight: 400 } }, ' – otworzą się w przeglądarce')),
+    h('div', { class: 'link-grid' }, list.map((s) => h('button', { class: 'link-src', onclick: () => api.openExternal(s.url(q)) },
       h('div', { class: 'ls-name' }, s.name, iconEl('external', 12)), h('div', { class: 'muted small' }, s.desc)))));
 }
 
@@ -510,7 +514,20 @@ async function exportCsv(list) {
 }
 
 // ── szczegóły wpisu ──
+let detailSearcher = null;
+async function loadDetails(r) {
+  if (!detailSearcher) detailSearcher = new SEARCH.Search({ http: (req) => api.http(req) });
+  await detailSearcher.details(r);
+  if (state.data.saved[r.key]) { state.data.saved[r.key] = { ...r, savedAt: state.data.saved[r.key].savedAt }; saveData(['saved']); }
+  return r;
+}
+
 function openRecord(r) {
+  if (r.source === 'des' && !r.details) {
+    const s = sheet({ title: 'Szczegóły wpisu', body: h('div', { class: 'empty' }, spinner(20), h('p', null, 'Wczytuję wpis z DES…')), actions: [{ label: 'Zamknij' }] });
+    loadDetails(r).then(() => { s.close(); setTimeout(() => { openRecord(r); renderResults(); }, 220); }).catch((e) => { s.close(); r.details = []; errToast(e); setTimeout(() => openRecord(r), 220); });
+    return s;
+  }
   const P = (r.persons || []);
   const roleName = (role) => ({ child: 'Dziecko', deceased: 'Zmarły/a', groom: 'Pan młody', bride: 'Panna młoda', father: 'Ojciec', mother: 'Matka', person: 'Osoba' }[role] || role);
   const body = h('div', null,
@@ -518,16 +535,17 @@ function openRecord(r) {
       h('div', { class: 'rec-ic big t-' + r.type, html: icon(TYPE_ICON[r.type] || 'doc', 22) }),
       h('div', null, h('div', { class: 'muted small' }, `${SRC.TYPE_LABEL[r.type] || 'Wpis'} · ${SOURCE_NAME[r.source]}`), h('h3', null, r.title))),
     h('table', { class: 'tbl kv' }, h('tbody', null,
-      [['Rok', r.year], ['Data', r.date], ['Parafia / urząd', r.parish], ['Miejscowość', r.place !== r.parish ? r.place : ''], ['Numer aktu', r.entry], ['Region', r.regionName], ['Księgi przechowuje', [r.custodian, r.custodianAddress].filter(Boolean).join(', ')]]
+      [['Rok', r.source === 'des' ? '' : r.year], ['Zbiór', r.project], ['Data', r.date], ['Parafia / urząd', r.source === 'des' ? '' : r.parish], ['Miejscowość', r.source !== 'des' && r.place !== r.parish ? r.place : ''], ['Numer aktu', r.entry], ['Region', r.regionName], ['Księgi przechowuje', [r.custodian, r.custodianAddress].filter(Boolean).join(', ')]]
         .filter(([, v]) => v).map(([k, v]) => h('tr', null, h('th', null, k), h('td', null, String(v)))))),
-    P.length ? h('div', { class: 'persons-box' }, P.map((p) => h('div', { class: 'person-line' },
+    r.details && r.details.length ? h('table', { class: 'tbl kv', style: { marginTop: '8px' } }, h('tbody', null, r.details.filter((f) => !['Nazwisko', 'Imię'].includes(f.label)).map((f) => h('tr', null, h('th', null, f.label), h('td', null, f.value))))) : null,
+    r.source !== 'des' && P.length ? h('div', { class: 'persons-box' }, P.map((p) => h('div', { class: 'person-line' },
       h('span', { class: 'chip' }, roleName(p.role)), h('b', null, p.name || '?'), p.age ? h('span', { class: 'muted' }, ` (${p.age} lat)`) : null,
       p.parents ? h('div', { class: 'muted small', style: { marginLeft: '4px' } }, 'rodzice: ' + p.parents) : null))) : null,
-    (r.notes || []).length ? h('div', { class: 'notes-box' }, h('div', { class: 'muted small' }, 'Uwagi z indeksu'), h('ul', { class: 'bullets' }, r.notes.map((n) => h('li', null, n)))) : null,
+    (r.notes || []).length && !(r.details && r.details.length) ? h('div', { class: 'notes-box' }, h('div', { class: 'muted small' }, 'Uwagi z indeksu'), h('ul', { class: 'bullets' }, r.notes.map((n) => h('li', null, n)))) : null,
     h('div', { class: 'link-row' },
       (r.links || []).map((l) => h('button', { class: 'btn sm', onclick: () => api.openExternal(l.url) }, iconEl(/Skan/.test(l.label) ? 'photo' : 'external', 13), l.label)),
       r.publicUrl && !(r.links || []).some((l) => l.url === r.publicUrl) ? h('button', { class: 'btn sm', onclick: () => api.openExternal(r.publicUrl) }, iconEl('external', 13), 'Otwórz w ' + SOURCE_NAME[r.source]) : null),
-    h('div', { class: 'note-box', style: { marginTop: '12px' } }, iconEl('info', 14), h('span', null, 'Indeks to drogowskaz, nie dowód. Otwórz skan, odczytaj akt i cytuj sygnaturę z archiwum.')));
+    h('div', { class: 'note-box', style: { marginTop: '12px' } }, iconEl('info', 14), h('span', null, r.source === 'des' ? 'Listy strat drukowano na bieżąco – nazwiska i miejscowości bywają zniekształcone, a „zaginiony” często wracał z niewoli. Sprawdź skan strony listy i porównaj rok urodzenia oraz miejscowość z aktami.' : 'Indeks to drogowskaz, nie dowód. Otwórz skan, odczytaj akt i cytuj sygnaturę z archiwum.')));
   const s = sheet({
     title: 'Szczegóły wpisu', body, wide: true,
     actions: [
@@ -991,7 +1009,11 @@ function viewSources() {
       h('div', { class: 'card card-pad', style: { marginTop: '16px' } },
         h('div', { class: 'card-title' }, iconEl('link', 16), 'Serwisy otwierane w przeglądarce'),
         h('p', { class: 'muted small' }, 'Te serwisy chronią się przed automatycznymi zapytaniami albo udostępniają skany do przeglądania – aplikacja otwiera je z Twoim nazwiskiem tam, gdzie to możliwe.'),
-        h('div', { class: 'link-grid' }, SRC.LINK_SOURCES.map((s) => h('button', { class: 'link-src', onclick: () => api.openExternal(s.home || s.url(currentQuery())) }, h('div', { class: 'ls-name' }, s.name, iconEl('external', 12)), h('div', { class: 'muted small' }, s.desc)))))));
+        h('div', { class: 'link-grid' }, SRC.LINK_SOURCES.filter((s) => !s.group).map((s) => h('button', { class: 'link-src', onclick: () => api.openExternal(s.home || s.url(currentQuery())) }, h('div', { class: 'ls-name' }, s.name, iconEl('external', 12)), h('div', { class: 'muted small' }, s.desc))))),
+      h('div', { class: 'card card-pad', style: { marginTop: '16px' } },
+        h('div', { class: 'card-title' }, iconEl('shield', 16), 'Archiwa i bazy wojskowe'),
+        h('p', { class: 'muted small' }, 'Listy strat I wojny światowej (DES) są przeszukiwane automatycznie razem z metrykami. Pozostałe bazy nie mają publicznego interfejsu zapytań – otwierają się w przeglądarce, tam gdzie to możliwe już z nazwiskiem. Centralne Archiwum Wojskowe nie ma wyszukiwarki imiennej: akta personalne zamawia się kwerendą.'),
+        h('div', { class: 'link-grid' }, SRC.LINK_SOURCES.filter((s) => s.group === 'military').map((s) => h('button', { class: 'link-src', onclick: () => api.openExternal(s.url(currentQuery())) }, h('div', { class: 'ls-name' }, s.name, iconEl('external', 12)), h('div', { class: 'muted small' }, s.desc)))))));
 }
 
 async function ensureCoverageLoaded() {

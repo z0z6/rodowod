@@ -84,7 +84,7 @@ Zwróć WYŁĄCZNIE JSON w bloku \`\`\`json:
   function researchTask({ person, relatives, sources, webSearch }) {
     const lines = (sources || []).map((s, i) => `${i + 1}. [${s.source}] ${s.title} – ${s.type}, ${s.year || '?'}, ${s.parish || ''}${s.entry ? ', akt ' + s.entry : ''}${(s.notes || []).length ? ' (' + s.notes.slice(0, 4).join('; ') + ')' : ''}`);
     return {
-      system: BASE + '\nPomagasz zaplanować dalsze poszukiwania w polskich bazach (Geneteka, BaSIA, Poznań Project, Metryki, Szukaj w Archiwach, Lubgens, Sejm-Wielki, FamilySearch).',
+      system: BASE + '\nPomagasz zaplanować dalsze poszukiwania w polskich bazach (Geneteka, BaSIA, Poznań Project, Metryki, Szukaj w Archiwach, Lubgens, Sejm-Wielki, FamilySearch, listy strat I wojny w DES, straty.pl, Indeks Represjonowanych, Centralne Archiwum Wojskowe).',
       prompt: `Osoba: ${person.given} ${person.surname}${person.birth && person.birth.date ? ', ur. ' + person.birth.date + ' ' + (person.birth.place || '') : ''}${person.death && person.death.date ? ', zm. ' + person.death.date + ' ' + (person.death.place || '') : ''}
 ${relatives ? 'Znani krewni: ' + relatives : ''}
 ${person.notes ? 'Notatki: ' + person.notes : ''}

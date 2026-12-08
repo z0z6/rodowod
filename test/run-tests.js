@@ -392,6 +392,49 @@ test('test trafności: idealny model ma 100%, zgadujący ma błędy groźne', as
   assert(BENCH.verdict({ score: 0.93, dangerous: 0, errors: 0 }, null).ok);
 });
 
+// ── DES (listy strat I wojny i inne projekty) – próbki ODTWORZONE z opisu układu strony ──
+test('DES: lista wyników, typ wojskowy vs inny, brak wyników', () => {
+  const r = S.des.parse(fx('des_list_reconstructed.html'));
+  assert.strictEqual(r.total, 3);
+  assert.strictEqual(r.rows.length, 3);
+  assert.strictEqual(r.rows[0].key, 'des:f6c82ac2-652c-11ef-b615-0242ac104001');
+  assert.strictEqual(r.rows[0].title, 'Mikolaj Rutkowski');
+  assert.strictEqual(r.rows[0].type, 'W');
+  assert.strictEqual(r.rows[1].type, 'W');
+  assert.strictEqual(r.rows[2].type, 'O');
+  assert.strictEqual(r.rows[0].publicUrl, 'https://des.genealogy.net/search/uuid/f6c82ac2-652c-11ef-b615-0242ac104001');
+  assert.strictEqual(S.des.parse(fx('des_none_reconstructed.html')).rows.length, 0);
+  assert.throws(() => S.des.parse('<html><p>Wartungsarbeiten</p></html>'), /DES/);
+  const req = S.des.request({ surname: 'Rutkowski', given: 'Mikołaj' });
+  assert(req.url.startsWith('https://des.genealogy.net/search/allProjects?search=Search&lastname=Rutkowski&firstname=Miko%C5%82aj'));
+});
+test('DES: szczegóły rekordu po polsku, skan strony listy, do drzewa', () => {
+  const rec = S.des.parse(fx('des_list_reconstructed.html')).rows[0];
+  S.des.parseDetail(fx('des_detail_reconstructed.html'), rec);
+  const f = Object.fromEntries(rec.details.map((x) => [x.label, x.value]));
+  assert.strictEqual(f['Miejscowość rodzinna'], 'Smychów');
+  assert.strictEqual(f['Rok urodzenia'], '1896');
+  assert.strictEqual(f['Los'], 'w niewoli (kriegsgef.)');
+  assert.strictEqual(f['Strona'], '686_08');
+  assert.strictEqual(rec.birthYear, 1896);
+  assert.strictEqual(rec.place, 'Smychów, Dabrowa, Galizien');
+  assert.strictEqual(rec.links[0].url, 'https://files.genealogy.net/verlustlisten/oesterreich/686/VL_19180618_686_008.jpg');
+  const p = TREE.fromRecord(rec, 'person');
+  assert.strictEqual(p.birth.date, '1896');
+  assert.strictEqual(p.sex, 'M');
+  assert(TREE.toGedcom({ a: TREE.person({ ...p, id: 'a' }) }).includes('1 SOUR DES (CompGen)'));
+});
+test('DES: w planie wyszukiwania i w koordynatorze', async () => {
+  const t = SEARCH.plan({ surname: 'Rutkowski', types: ['B'], regions: ['06mp'], sources: { geneteka: false, poznan: false, basia: false, des: true } });
+  assert.strictEqual(t.length, 1);
+  const s = new SEARCH.Search({ http: async (req) => ({ status: 200, text: req.url.includes('/uuid/') ? fx('des_detail_reconstructed.html') : fx('des_list_reconstructed.html') }), settings: {} });
+  s.queue.scale = 0.001;
+  const snap = await s.run({ surname: 'Rutkowski', types: ['B'], sources: { des: true } });
+  assert.strictEqual(snap.results.length, 3);
+  const rec = await s.details(snap.results[0]);
+  assert(rec.details.length > 10);
+});
+
 (async () => {
   for (const [name, fn] of tests) {
     try { await fn(); passed++; console.log('  ✓ ' + name); } catch (e) { failed++; console.log('  ✗ ' + name + '\n    ' + (e.stack || e).toString().split('\n').slice(0, 3).join('\n    ')); }

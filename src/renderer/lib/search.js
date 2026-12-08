@@ -49,6 +49,7 @@
       }
       if (on.poznan && types.includes('M') && yearsOverlap(q, S.poznan.FIRST, S.poznan.LAST) && qq.surname) tasks.push({ source: 'poznan', q: qq, type: 'M', label: `${label} · śluby 1800–1899` });
       if (on.basia && qq.surname) tasks.push({ source: 'basia', q: { ...qq, types }, label: `${label} · ${types.length === 3 ? 'wszystkie akty' : types.map((t) => S.TYPE_LABEL[t]).join(', ')}` });
+      if (on.des && qq.surname) tasks.push({ source: 'des', q: qq, type: 'W', label: `${label} · listy strat i inne projekty` });
     }
     tasks.forEach((t, i) => { t.id = i; t.status = 'pending'; t.found = 0; t.total = null; t.message = ''; });
     return tasks;
@@ -164,7 +165,24 @@
         t.found = rows.length;
         if (res.truncated) t.message = `pokazano ${res.rows.length} z ${res.total} wpisów – zawęź lata lub dodaj imię.`;
         this.add(rows, t);
+        return;
       }
+      if (t.source === 'des') {
+        const raw = await this.fetch(host, src.interval, S.des.request(t.q), signal);
+        const res = S.des.parse(raw);
+        t.total = res.total;
+        t.found = res.rows.length;
+        if (res.truncated) t.message = `pokazano ${res.rows.length} z ${res.total} – dodaj imię, aby zawęzić.`;
+        this.add(res.rows, t);
+      }
+    }
+
+    // Szczegóły wpisu (DES) – na żądanie, z tym samym odstępem między zapytaniami.
+    async details(rec) {
+      if (rec.source !== 'des' || rec.details) return rec;
+      const src = SRC.des;
+      const raw = await this.fetch(src.host, src.interval, S.des.detailRequest(rec));
+      return S.des.parseDetail(raw, rec);
     }
 
     snapshot() {
@@ -206,7 +224,7 @@
   function toCsv(rows) {
     const head = ['Źródło', 'Rodzaj', 'Rok', 'Data', 'Nr aktu', 'Osoba/y', 'Ojciec', 'Matka', 'Parafia', 'Miejscowość', 'Archiwum', 'Uwagi', 'Linki'];
     const esc = (v) => { const s = String(v == null ? '' : v); return /[";\n,]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-    const name = { geneteka: 'Geneteka', poznan: 'Poznań Project', basia: 'BaSIA' };
+    const name = { geneteka: 'Geneteka', poznan: 'Poznań Project', basia: 'BaSIA', des: 'DES' };
     const lines = [head.join(';')];
     for (const r of rows) lines.push([name[r.source] || r.source, S.TYPE_LABEL[r.type] || '', r.year || '', r.date || '', r.entry || '', r.title, r.father || '', r.mother || '', r.parish || '', r.place || '', r.custodian || '', (r.notes || []).join(' | '), (r.links || []).map((l) => l.url).join(' ')].map(esc).join(';'));
     return '﻿' + lines.join('\r\n');
