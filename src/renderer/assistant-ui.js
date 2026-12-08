@@ -206,6 +206,7 @@ function assistDashboard(S) {
     S.status === 'finished' || (!running && !pending.length && S.status !== 'idle') ? h('div', { class: 'card card-pad finish-card' }, iconEl('checkCircle', 22, 'ok-ic'),
       h('div', { style: { flex: 1 } }, h('b', null, 'Drzewo gotowe do obejrzenia'), h('div', { class: 'muted small' }, 'Asystent sprawdził wszystko, co dało się znaleźć w indeksach. Brakujące gałęzie warto poszukać ręcznie: w księgach jeszcze niezindeksowanych (Metryki, Szukaj w Archiwach) albo w innych regionach.')),
       h('button', { class: 'btn primary', onclick: () => go('chart') }, iconEl('share', 14), 'Pełna wizualizacja')) : null,
+    !running ? kresyBranches() : null,
     h('div', { class: 'grid grid-2', style: { marginTop: '16px' } },
       h('div', { class: 'card card-pad' }, h('div', { class: 'card-title' }, iconEl('clock', 16), 'Przebieg'),
         h('div', { class: 'feed' }, S.log.slice(0, 40).map((l) => h('div', { class: 'feed-item ' + l.kind }, h('span', { class: 'feed-dot' }), h('div', null, h('div', null, l.text), h('div', { class: 'muted small' }, new Date(l.at).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }))))))),
@@ -437,4 +438,18 @@ async function exportChart(kind) {
     const r = await api.saveFile({ name: name + '.png', base64: cv.toDataURL('image/png').split(',')[1], filters: [{ name: 'PNG', extensions: ['png'] }] });
     if (r) toast('Zapisano: ' + r.path, 'success');
   } catch (e) { errToast(e); }
+}
+
+// Gałęzie urwane na Kresach: osoby bez rodziców, urodzone lub zmarłe za Bugiem.
+function kresyBranches() {
+  const KR = window.Rodowod.kresy;
+  const P = persons();
+  const list = Object.values(P).filter((p) => (!p.fatherId || !p.motherId) && KR.forPerson(p)).slice(0, 12);
+  if (!list.length) return null;
+  return h('div', { class: 'card card-pad', style: { marginTop: '16px' } },
+    h('div', { class: 'card-title' }, iconEl('globe', 16), `Gałęzie z Kresów (${list.length})`),
+    h('p', { class: 'muted small' }, 'Tych przodków asystent nie poprowadzi dalej przez indeksy – wiele ksiąg kresowych ma tylko skany. Zobacz, gdzie prawdopodobnie są ich akta.'),
+    list.map((p) => { const r = KR.forPerson(p); return h('div', { class: 'hist-item' },
+      h('div', { style: { flex: 1, minWidth: 0 } }, h('b', null, TREE.fullName(p) + ' ' + TREE.lifespan(p)), h('div', { class: 'muted small ellipsis' }, `${r.name} · ${(p.birth && p.birth.place) || (p.death && p.death.place) || ''}`)),
+      h('button', { class: 'btn sm', onclick: () => openKresy(r, kresyCtxFromPerson(p)) }, 'Gdzie szukać')); }));
 }

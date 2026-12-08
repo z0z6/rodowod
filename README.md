@@ -13,6 +13,12 @@ i (opcjonalnie) korzysta z Twojego konta Claude.
   - **DES** (Verein für Computergenealogie) – niemieckie i austro-węgierskie **listy strat I wojny światowej 1914–1919**
     (Polacy z zaboru pruskiego, Galicja, Legiony) ze skanem strony listy, a także listy zaginionych, księgi adresowe i nagrobki.
     Szczegóły wpisu (jednostka, miejscowość rodzinna, rok urodzenia, los) wczytują się po kliknięciu.
+- **Kresy Wschodnie**: Geneteka (regiony Ukraina, Białoruś, Litwa) jest przeszukiwana automatycznie. Przy osobie lub wpisie
+  z Kresów aplikacja rozpoznaje region (Galicja Wschodnia, Wołyń, Polesie, Nowogródczyzna, Wileńszczyzna, Kowieńszczyzna,
+  Podole, wschodnia Białoruś) i podpowiada, gdzie leżą akta: skany ksiąg zabużańskich w AGAD (do ok. 1912 r.),
+  młodsze księgi w Sekcji Ksiąg Zabużańskich USC m.st. Warszawy (z gotowym **szkicem wniosku o odpis**), archiwa we Lwowie,
+  Łucku, Żytomierzu, Grodnie, Mińsku i Wilnie (epaveldas.lt), FamilySearch, Wołyń-metryki. Asystent po zakończeniu
+  wypisuje „gałęzie z Kresów”, których nie da się poprowadzić przez indeksy.
 - **Archiwa i bazy wojskowe** otwierane w przeglądarce: straty.pl (IPN), Indeks Represjonowanych (z nazwiskiem),
   Pamięci bohaterów Wielkiej Wojny (armia carska), Volksbund, CWGC, Powstańcze biogramy, Lista Krzystka, Kresy-Siberia,
   Centralne Archiwum Wojskowe (bez wyszukiwarki imiennej – kwerenda pisemna).

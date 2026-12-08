@@ -462,6 +462,7 @@ function resultsPanel() {
         h('button', { class: 'btn', title: 'Eksport do CSV (Excel)', onclick: () => exportCsv(list) }, iconEl('download', 14), 'CSV')),
       h('div', { id: 'rows-box' }, rowsTable(list))) : (R.done ? h('div', { class: 'card card-pad empty' }, iconEl('search', 28), h('p', { style: { marginTop: '8px' } }, 'Nic nie znaleziono w zindeksowanych księgach.'), h('p', { class: 'muted small' }, 'Spróbuj bez imienia, z szerszym zakresem lat albo z wariantami nazwiska. Sprawdź też, czy parafia jest zindeksowana (Bazy i zasięg).')) : null),
     R.done || R.results.length ? linkSourcesCard(R.query) : null,
+    (R.done || R.results.length) && kresyInQuery(R) ? linkSourcesCard(R.query, 'kresy') : null,
     R.done || R.results.length ? linkSourcesCard(R.query, 'military') : null);
 }
 
@@ -489,10 +490,94 @@ function recRow(r) {
       h('button', { class: 'icon-btn' + (saved ? ' on' : ''), title: saved ? 'Usuń z zapisanych' : 'Zapisz', onclick: (e) => { e.stopPropagation(); toggleSaved(r); e.currentTarget.classList.toggle('on', !!state.data.saved[r.key]); renderSidebar(); }, html: icon('bookmark', 15) })));
 }
 
+// ════════════════════════════════ KRESY ════════════════════════════════
+const KR = window.Rodowod.kresy;
+function kresyInQuery(R) {
+  const q = R.query || {};
+  return !!(KR.detect(q.place) || (q.regions || []).some((c) => KR.detect(c)) || R.results.some((r) => KR.forRecord(r)));
+}
+
+// Ramka „Kresy: gdzie szukać” – w szczegółach wpisu i przy osobie w drzewie.
+function kresyHint(region, ctx) {
+  return h('div', { class: 'kresy-hint' },
+    h('div', { class: 'kh-ic', html: icon('globe', 16) }),
+    h('div', { class: 'kh-body' },
+      h('b', null, `Kresy: ${region.name}`),
+      h('div', { class: 'muted small' }, 'Wiele ksiąg z tych ziem nie ma indeksu nazwisk. Zobacz, w którym archiwum prawdopodobnie leżą akta i jak je zamówić.')),
+    h('button', { class: 'btn sm', onclick: () => openKresy(region, ctx) }, 'Gdzie szukać'));
+}
+
+function openKresy(region, ctx = {}) {
+  const adv = KR.advise(region, ctx);
+  const body = h('div', null,
+    h('p', { class: 'muted small', style: { marginTop: 0 } }, `${region.area}${ctx.year ? ` · rok ok. ${ctx.year}` : ''}. Kolejność kroków to kolejność, w jakiej warto szukać.`),
+    h('ol', { class: 'kresy-steps' }, adv.steps.map((st) => h('li', null,
+      h('b', null, st.title),
+      h('div', { class: 'small' }, st.text),
+      st.links.length || st.request ? h('div', { class: 'link-row' },
+        st.links.map((l) => h('button', { class: 'btn sm', onclick: () => api.openExternal(l.url) }, iconEl('external', 12), l.label)),
+        st.request ? h('button', { class: 'btn sm primary', onclick: () => setTimeout(() => openKresyRequest(ctx.request || ctx), 250) }, iconEl('pen', 12), 'Przygotuj wniosek o odpis') : null) : null))),
+    h('div', { class: 'note-box', style: { marginTop: '12px' } }, iconEl('info', 14), h('span', null, 'Najpierw sprawdź automatyczne wyniki Geneteki (regiony Ukraina, Białoruś, Litwa są przeszukiwane razem z resztą kraju). Brak wpisu w indeksie nie znaczy, że aktu nie ma.')));
+  return sheet({ title: 'Kresy – gdzie szukać akt', body, wide: true, actions: [{ label: 'Wszystkie źródła kresowe', onClick: () => { go('sources'); setTimeout(() => { const el = document.getElementById('kresy-card'); if (el) el.scrollIntoView({ behavior: 'smooth' }); }, 300); } }, { label: 'Zamknij', kind: 'primary' }] });
+}
+
+function openKresyRequest(ctx = {}) {
+  const ap = state.settings.kresyApplicant || {};
+  const d = {
+    type: ctx.type || 'B', given: ctx.given || '', surname: ctx.surname || '', spouse: ctx.spouse || '', date: ctx.date || '',
+    yearFrom: ctx.year ? String(ctx.year) : '', yearTo: ctx.year ? String(ctx.year) : '', place: ctx.place || '', parish: ctx.parish || '', parents: ctx.parents || '',
+    applicant: { name: ap.name || '', address: ap.address || '', city: ap.city || '', relation: '' }
+  };
+  const out = h('textarea', { class: 'input full mono', rows: 16, readonly: true });
+  const draw = () => { out.value = KR.requestText(d); };
+  const inp = (obj, key, label, ph, wide) => h('div', { class: 'field' + (wide ? ' wide' : '') }, h('label', null, label), h('input', { class: 'input full', value: obj[key] || '', placeholder: ph || '', oninput: (e) => { obj[key] = e.target.value; draw(); } }));
+  const body = h('div', null,
+    h('div', { class: 'form-grid two' },
+      h('div', { class: 'field wide' }, h('label', null, 'Rodzaj aktu'), segmented([{ value: 'B', label: 'Urodzenia' }, { value: 'M', label: 'Małżeństwa' }, { value: 'D', label: 'Zgonu' }], d.type, (v) => { d.type = v; draw(); })),
+      inp(d, 'given', 'Imię'), inp(d, 'surname', 'Nazwisko'),
+      inp(d, 'spouse', 'Współmałżonek (przy ślubie)', 'np. Anna Nowak'), inp(d, 'date', 'Dokładna data (jeśli znana)', 'np. 12.03.1921'),
+      inp(d, 'yearFrom', 'Rok od', 'np. 1920'), inp(d, 'yearTo', 'Rok do', 'np. 1923'),
+      inp(d, 'place', 'Miejscowość'), inp(d, 'parish', 'Parafia', 'np. Łuck'),
+      inp(d, 'parents', 'Rodzice (jeśli znani)', 'np. Jan i Maria z d. Kowalczuk', true),
+      inp(d.applicant, 'name', 'Wnioskodawca – imię i nazwisko'), inp(d.applicant, 'relation', 'Kim jesteś dla tej osoby?', 'np. prawnukiem'),
+      inp(d.applicant, 'address', 'Adres do korespondencji', '', true), inp(d.applicant, 'city', 'Miejscowość wnioskodawcy')),
+    h('div', { class: 'field', style: { marginTop: '6px' } }, h('label', null, 'Wniosek'), out),
+    h('ul', { class: 'bullets small muted' }, KR.REQUEST_INFO.map((t) => h('li', null, t))));
+  draw();
+  const remember = () => saveSettings({ kresyApplicant: { name: d.applicant.name, address: d.applicant.address, city: d.applicant.city } }, true);
+  return sheet({
+    title: 'Wniosek o odpis – księgi zabużańskie', body, wide: true,
+    actions: [
+      { label: 'Kopiuj', onClick: async () => { remember(); try { await navigator.clipboard.writeText(out.value); toast('Skopiowano wniosek', 'success'); } catch (e) { out.select(); document.execCommand('copy'); toast('Skopiowano wniosek', 'success'); } return false; } },
+      { label: 'Zapisz jako plik', kind: 'primary', onClick: async () => { remember(); try { const r = await api.saveFile({ name: `Wniosek USC ${TX.tidy(d.surname) || 'odpis'}.txt`, text: out.value, filters: [{ name: 'Tekst', extensions: ['txt'] }] }); if (r) toast('Zapisano: ' + r.path, 'success'); } catch (e) { errToast(e); } return false; } },
+      { label: 'Zamknij' }
+    ]
+  });
+}
+
+function kresyCtxFromRecord(r) {
+  const P = r.persons || [];
+  const main = P.find((p) => ['child', 'deceased', 'groom', 'person'].includes(p.role)) || {};
+  const bride = P.find((p) => p.role === 'bride');
+  const sp = TREE.splitName(main.name || r.title || '', r.surname) || {};
+  return { type: ['B', 'M', 'D'].includes(r.type) ? r.type : 'B', year: r.year, date: r.date, given: sp.given || '', surname: sp.surname || r.surname || '', spouse: bride ? bride.name : '', place: r.place || r.parish || '', parish: r.parish || '', parents: [r.father, r.mother].filter(Boolean).join(' i ') };
+}
+function kresyCtxFromPerson(p) {
+  const yr = +TREE.yearOf(p.birth && p.birth.date) || null, dy = +TREE.yearOf(p.death && p.death.date) || null;
+  const exact = (d) => (/\d{1,2}\.\d{1,2}\.\d{4}/.test(d || '') ? d : '');
+  const pl = (p.birth && p.birth.place) || (p.death && p.death.place) || '';
+  const ctx = { type: 'B', year: yr, years: dy ? [dy] : [], date: exact(p.birth && p.birth.date), given: p.given, surname: p.surname, place: pl, parish: pl };
+  // Urodzenie przed 1906 r. jest raczej w AGAD – do USC warto pisać po akt zgonu.
+  if (dy && dy > 1905 && (!yr || yr <= 1905) && p.death && KR.detect(p.death.place)) ctx.request = { ...ctx, type: 'D', year: dy, date: exact(p.death.date), place: p.death.place, parish: p.death.place };
+  return ctx;
+}
+
 function linkSourcesCard(q, group) {
-  const list = SRC.LINK_SOURCES.filter((s) => (group === 'military' ? s.group === 'military' : !s.group));
+  const list = SRC.LINK_SOURCES.filter((s) => (group ? s.group === group : !s.group));
   return h('div', { class: 'card card-pad', style: { marginTop: '16px' } },
-    group === 'military'
+    group === 'kresy'
+      ? h('div', { class: 'card-title' }, iconEl('globe', 16), 'Kresy Wschodnie', h('span', { class: 'muted small', style: { fontWeight: 400 } }, ' – skany i spisy ksiąg w Polsce, na Ukrainie, Białorusi i Litwie'))
+      : group === 'military'
       ? h('div', { class: 'card-title' }, iconEl('shield', 16), 'Archiwa i bazy wojskowe', h('span', { class: 'muted small', style: { fontWeight: 400 } }, ' – II wojna, Wielka Wojna, Polskie Siły Zbrojne'))
       : h('div', { class: 'card-title' }, iconEl('link', 16), 'Szukaj dalej w innych serwisach', h('span', { class: 'muted small', style: { fontWeight: 400 } }, ' – otworzą się w przeglądarce')),
     h('div', { class: 'link-grid' }, list.map((s) => h('button', { class: 'link-src', onclick: () => api.openExternal(s.url(q)) },
@@ -545,6 +630,7 @@ function openRecord(r) {
     h('div', { class: 'link-row' },
       (r.links || []).map((l) => h('button', { class: 'btn sm', onclick: () => api.openExternal(l.url) }, iconEl(/Skan/.test(l.label) ? 'photo' : 'external', 13), l.label)),
       r.publicUrl && !(r.links || []).some((l) => l.url === r.publicUrl) ? h('button', { class: 'btn sm', onclick: () => api.openExternal(r.publicUrl) }, iconEl('external', 13), 'Otwórz w ' + SOURCE_NAME[r.source]) : null),
+    r.source !== 'des' && KR.forRecord(r) ? kresyHint(KR.forRecord(r), kresyCtxFromRecord(r)) : null,
     h('div', { class: 'note-box', style: { marginTop: '12px' } }, iconEl('info', 14), h('span', null, r.source === 'des' ? 'Listy strat drukowano na bieżąco – nazwiska i miejscowości bywają zniekształcone, a „zaginiony” często wracał z niewoli. Sprawdź skan strony listy i porównaj rok urodzenia oraz miejscowość z aktami.' : 'Indeks to drogowskaz, nie dowód. Otwórz skan, odczytaj akt i cytuj sygnaturę z archiwum.')));
   const s = sheet({
     title: 'Szczegóły wpisu', body, wide: true,
@@ -830,7 +916,8 @@ function editPerson(id, preset) {
     h('div', { class: 'field' }, h('label', null, 'Ojciec'), select(opt('M'), p.fatherId || '', (v) => { p.fatherId = v || null; }, { style: { width: '100%' } })),
     h('div', { class: 'field' }, h('label', null, 'Matka'), select(opt('F'), p.motherId || '', (v) => { p.motherId = v || null; }, { style: { width: '100%' } })),
     h('div', { class: 'field wide' }, h('label', null, 'Dodaj małżonka/kę'), select(opt(''), '', (v) => { spouseId = v; }, { style: { width: '100%' } })),
-    h('div', { class: 'field wide' }, h('label', null, 'Notatki'), h('textarea', { class: 'input full', rows: 4, oninput: (e) => { p.notes = e.target.value; } }, p.notes || '')));
+    h('div', { class: 'field wide' }, h('label', null, 'Notatki'), h('textarea', { class: 'input full', rows: 4, oninput: (e) => { p.notes = e.target.value; } }, p.notes || '')),
+    id && KR.forPerson(p) ? h('div', { class: 'field wide' }, kresyHint(KR.forPerson(p), kresyCtxFromPerson(p))) : null);
   sheet({
     title: id ? 'Edytuj osobę' : 'Nowa osoba', body, wide: true,
     actions: [{ label: 'Anuluj' }, {
@@ -1010,6 +1097,11 @@ function viewSources() {
         h('div', { class: 'card-title' }, iconEl('link', 16), 'Serwisy otwierane w przeglądarce'),
         h('p', { class: 'muted small' }, 'Te serwisy chronią się przed automatycznymi zapytaniami albo udostępniają skany do przeglądania – aplikacja otwiera je z Twoim nazwiskiem tam, gdzie to możliwe.'),
         h('div', { class: 'link-grid' }, SRC.LINK_SOURCES.filter((s) => !s.group).map((s) => h('button', { class: 'link-src', onclick: () => api.openExternal(s.home || s.url(currentQuery())) }, h('div', { class: 'ls-name' }, s.name, iconEl('external', 12)), h('div', { class: 'muted small' }, s.desc))))),
+      h('div', { class: 'card card-pad', id: 'kresy-card', style: { marginTop: '16px' } },
+        h('div', { class: 'card-title' }, iconEl('globe', 16), 'Kresy Wschodnie'),
+        h('p', { class: 'muted small' }, 'Geneteka (regiony Ukraina, Białoruś, Litwa) jest przeszukiwana automatycznie. Reszta to skany i spisy ksiąg bez wyszukiwarki nazwisk: starsze księgi „zabużańskie” (do ok. 1912 r.) są w AGAD, młodsze w USC m.st. Warszawy (odpis na wniosek), pozostałe – w archiwach we Lwowie, Łucku, Żytomierzu, Grodnie, Mińsku i Wilnie. Przy osobie lub wpisie z Kresów aplikacja pokaże, gdzie szukać, i przygotuje wniosek do USC.'),
+        h('div', { class: 'link-row', style: { marginBottom: '10px' } }, h('button', { class: 'btn sm', onclick: () => openKresyRequest({}) }, iconEl('pen', 12), 'Przygotuj wniosek o odpis do USC')),
+        h('div', { class: 'link-grid' }, SRC.LINK_SOURCES.filter((s) => s.group === 'kresy').map((s) => h('button', { class: 'link-src', onclick: () => api.openExternal(s.url(currentQuery())) }, h('div', { class: 'ls-name' }, s.name, iconEl('external', 12)), h('div', { class: 'muted small' }, s.desc))))),
       h('div', { class: 'card card-pad', style: { marginTop: '16px' } },
         h('div', { class: 'card-title' }, iconEl('shield', 16), 'Archiwa i bazy wojskowe'),
         h('p', { class: 'muted small' }, 'Listy strat I wojny światowej (DES) są przeszukiwane automatycznie razem z metrykami. Pozostałe bazy nie mają publicznego interfejsu zapytań – otwierają się w przeglądarce, tam gdzie to możliwe już z nazwiskiem. Centralne Archiwum Wojskowe nie ma wyszukiwarki imiennej: akta personalne zamawia się kwerendą.'),

@@ -607,3 +607,12 @@ body.mobile .sidebar::-webkit-scrollbar { display: none; }
 body.mobile .nav-item { flex: 0 0 auto; min-width: 74px; }
 @media (max-width: 760px) { .finish-card { flex-wrap: wrap; } .finish-card .btn { width: 100%; justify-content: center; } }
 .rec-ic.t-W { background: linear-gradient(135deg, #b89b72, #7a5c3a); }
+
+/* ── Kresy ── */
+.kresy-hint { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--orange, #ff9f0a) 10%, var(--card)); border: 1px solid color-mix(in srgb, var(--orange, #ff9f0a) 30%, transparent); }
+.kresy-hint .kh-ic { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, #f0a64a, #c4741f); flex: none; }
+.kresy-hint .kh-body { flex: 1; min-width: 0; }
+.kresy-steps { margin: 6px 0 0; padding-left: 22px; display: grid; gap: 14px; }
+.kresy-steps li > b { display: block; margin-bottom: 3px; }
+.kresy-steps .link-row { margin-top: 8px; }
+textarea.mono { font-family: 'Space Mono', ui-monospace, monospace; font-size: 12px; line-height: 1.5; }

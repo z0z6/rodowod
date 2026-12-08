@@ -13,6 +13,7 @@ const TREE = require('../src/renderer/lib/tree');
 const AI = require('../src/renderer/lib/ai-tasks');
 const ASSIST = require('../src/renderer/lib/assistant');
 const BENCH = require('../src/renderer/lib/benchmark');
+const KRESY = require('../src/renderer/lib/kresy');
 
 const fx = (n) => fs.readFileSync(path.join(__dirname, 'fixtures', n), 'utf8');
 let passed = 0, failed = 0;
@@ -433,6 +434,37 @@ test('DES: w planie wyszukiwania i w koordynatorze', async () => {
   assert.strictEqual(snap.results.length, 3);
   const rec = await s.details(snap.results[0]);
   assert(rec.details.length > 10);
+});
+
+test('Kresy: rozpoznawanie miejscowości i regionów', () => {
+  const r = (t) => (KRESY.detect(t) || {}).id;
+  assert.strictEqual(r('Lwów'), 'galicja');
+  assert.strictEqual(r('par. rz.-kat. Złoczów, pow. złoczowski'), 'galicja');
+  assert.strictEqual(r('Łuck'), 'wolyn');
+  assert.strictEqual(r('Kosów Poleski'), 'polesie');
+  assert.strictEqual(r('Wilno'), 'wilno');
+  assert.strictEqual(r('Grodno'), 'nowogrodek');
+  assert.strictEqual(r('Żytomierz'), 'podole');
+  assert.strictEqual(KRESY.detect('21uk').country, 'Ukraina');
+  for (const pl of ['Warszawa', 'Brody', 'Ostrowiec Świętokrzyski', 'Brześć Kujawski', 'Kraków', 'Turka', 'Dolina', '']) assert.strictEqual(KRESY.detect(pl), null, pl);
+  assert(KRESY.forPerson({ birth: { place: 'Tarnopol' }, death: { place: '' } }));
+  assert(KRESY.forRecord({ region: '22br', place: 'Nowa Mysz' }));
+});
+test('Kresy: podpowiedź archiwów zależy od regionu i roku', () => {
+  const t = (place, year) => KRESY.advise(KRESY.detect(place), { year }).steps.map((s) => s.title).join(' | ');
+  assert(/AGAD/.test(t('Tarnopol', 1880)) && !/Urząd Stanu Cywilnego/.test(t('Tarnopol', 1880)));
+  assert(!/AGAD/.test(t('Tarnopol', 1925)) && /Urząd Stanu Cywilnego/.test(t('Tarnopol', 1925)));
+  assert(/Żytomierz/.test(t('Równe', 1890)));
+  assert(/Litewskie/.test(t('Wilno', 1890)) && !/Urząd Stanu/.test(t('Wilno', 1925)));
+  assert(/Grodnie/.test(t('Lida', 1900)));
+  const all = KRESY.advise(KRESY.detect('Kowel'), {}).steps;
+  assert(all.every((s) => s.links.every((l) => /^https:\/\//.test(l.url))));
+});
+test('Kresy: szkic wniosku do USC', () => {
+  const w = KRESY.requestText({ type: 'M', given: 'Jan', surname: 'Kowalski', spouse: 'Anna Nowak', yearFrom: 1921, yearTo: 1923, place: 'Łuck', applicant: { name: 'Ewa Kowalska', relation: 'wnuczką' } });
+  assert(w.includes('AKTU MAŁŻEŃSTWA') && w.includes('Jan Kowalski i Anna Nowak') && w.includes('między 1921 a 1923 r.') && w.includes('Jestem wnuczką'));
+  assert(/miejscowość: Łuck\.\n/.test(w));
+  assert(w.includes('Sekcja Ksiąg Zabużańskich'));
 });
 
 (async () => {

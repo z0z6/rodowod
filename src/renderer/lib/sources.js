@@ -534,6 +534,19 @@
     { id: 'powstancy', group: 'military', name: 'Powstańcze biogramy (1944)', desc: 'Uczestnicy Powstania Warszawskiego – Muzeum Powstania Warszawskiego.', url: () => 'https://www.1944.pl/powstancze-biogramy.html' },
     { id: 'krzystek', group: 'military', name: 'Lista Krzystka', desc: 'Personel Polskich Sił Powietrznych w Wielkiej Brytanii 1940–1947.', url: () => 'https://listakrzystka.pl/' },
     { id: 'kresy-siberia', group: 'military', name: 'Kresy-Siberia – 2. Korpus', desc: 'Indeks ok. 32 tys. żołnierzy armii Andersa i deportowanych (brak wpisu niczego nie przesądza).', url: () => 'https://kresy-siberia.org/' },
+    // ── Kresy Wschodnie (skany i spisy ksiąg – bez publicznego interfejsu zapytań po nazwisku) ──
+    { id: 'agad-skany', group: 'kresy', name: 'AGAD – księgi zabużańskie', desc: 'Bezpłatne skany ksiąg z woj. lwowskiego, tarnopolskiego, stanisławowskiego, wołyńskiego i poleskiego do ok. 1912 r.', url: () => 'https://agad.gov.pl/?page_id=2216' },
+    { id: 'agad-miejsc', group: 'kresy', name: 'AGAD – indeks miejscowości', desc: 'Do której parafii należała wieś i w którym zespole AGAD są jej księgi.', url: () => 'https://www.agad.gov.pl/inwentarze/indemetr.html' },
+    { id: 'agad-luck', group: 'kresy', name: 'AGAD – parafie diecezji łuckiej', desc: 'Wyszukiwarka parafii rzymskokatolickich Wołynia.', url: () => 'https://agad.gov.pl/genealogia/luceoria.html' },
+    { id: 'wolyn-metryki', group: 'kresy', name: 'Wołyń – metryki', desc: 'Społeczny indeks akt metrykalnych z Wołynia, polecany przez AGAD.', url: () => 'https://wolyn-metryki.pl/' },
+    { id: 'usc-skz', group: 'kresy', name: 'USC Warszawa – księgi zabużańskie', desc: 'Księgi młodsze niż ok. 1912 r. (lwowskie, tarnopolskie, stanisławowskie, wołyńskie, poleskie, nowogródzkie, białostockie). Odpis na wniosek.', url: () => 'https://warszawa19115.pl/-/ksiegi-aktow-stanu-cywilnego-znajdujace-sie-w-usc-m-st-warszawy-ksiegi-zabuzanskie' },
+    { id: 'tsdial', group: 'kresy', name: 'Archiwum historyczne we Lwowie', desc: 'CDIAL: duplikaty ksiąg Galicji Wschodniej (konsystorze rzymsko- i greckokatolicki), katalogi zespołów.', url: () => 'https://tsdial.archives.gov.ua/' },
+    { id: 'fs-lviv', group: 'kresy', name: 'FamilySearch – Lwów', desc: 'Zindeksowane księgi metrykalne z obwodu lwowskiego 1786–1937 (bezpłatne konto).', url: () => 'https://www.familysearch.org/en/search/collection/4426190' },
+    { id: 'fs-zhytomyr', group: 'kresy', name: 'FamilySearch – Żytomierz', desc: 'Księgi guberni wołyńskiej 1795–1916 – Wołyń przed 1921 r. i ziemie za Zbruczem.', url: () => 'https://www.familysearch.org/search/collection/5000561' },
+    { id: 'fs-grodno', group: 'kresy', name: 'FamilySearch – Grodno', desc: 'Księgi parafialne z obwodu grodzieńskiego 1649–1915 (Grodzieńszczyzna, Nowogródczyzna).', url: () => 'https://www.familysearch.org/search/collection/4166194' },
+    { id: 'epaveldas', group: 'kresy', name: 'epaveldas.lt – Litwa', desc: 'Skany ksiąg parafii rzymskokatolickich z archiwum w Wilnie. Szuka się po parafii (nazwa litewska).', url: () => 'https://www.epaveldas.lt/' },
+    { id: 'niab', group: 'kresy', name: 'Archiwa Białorusi', desc: 'Spisy ksiąg metrykalnych przechowywanych w Mińsku i Grodnie (bez skanów).', url: () => 'https://archives.gov.by/en/welcome-to-the-archives-of-belarus-website/genealogy-family-history/parish-registers-metric-books' },
+    { id: 'ua-skany', group: 'kresy', name: 'Skany archiwów Ukrainy', desc: 'Biblioteka skanów A. Krakowskiego w Wikiźródłach i portal ukraińskich archiwów – przeglądanie po archiwum i zespole.', url: () => 'https://uk.wikisource.org/wiki/%D0%90%D1%80%D1%85%D1%96%D0%B2%D0%B8' },
     { id: 'caw', group: 'military', name: 'Centralne Archiwum Wojskowe', desc: 'Akta personalne i ewidencyjne żołnierzy WP od 1918 r. Brak wyszukiwarki imiennej – kwerendę zamawia się pisemnie.', url: () => 'https://wbh.wp.mil.pl/' }
   ];
 

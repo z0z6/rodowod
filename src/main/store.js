@@ -37,7 +37,8 @@ const DEFAULT_SETTINGS = {
     exact: false,
     autoVariants: true
   },
-  ui: { theme: 'system', skin: 'classic' }
+  ui: { theme: 'system', skin: 'classic' },
+  kresyApplicant: { name: '', address: '', city: '' }
 };
 
 const DEFAULT_DATA = {
